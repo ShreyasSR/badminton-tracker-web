@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Badminton Tracker</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2a22;--mute:#6a766e;--line:#dfe4dc;--accent:#1f8a4c;--accent-ink:#fff;--a:#2563eb;--b:#d9480f;--soft:#eef3ec;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121a15;--card:#1b261f;--ink:#e8efe9;--mute:#93a399;--line:#2b3a30;--accent:#3ec277;--accent-ink:#0c1a11;--a:#6ea0ff;--b:#ff9a62;--soft:#223127}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121a15;--card:#1b261f;--ink:#e8efe9;--mute:#93a399;--line:#2b3a30;--accent:#3ec277;--accent-ink:#0c1a11;--a:#6ea0ff;--b:#ff9a62;--soft:#223127}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:620px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0 12px}
+h2{font-size:15px;margin:0 0 10px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+nav{display:flex;gap:6px;background:var(--soft);padding:4px;border-radius:12px;margin-bottom:14px}
+nav button{flex:1;border:0;background:none;color:var(--mute);padding:9px 4px;border-radius:9px;font:inherit;font-weight:600;cursor:pointer}
+nav button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;align-items:center}
+input[type=text],input[type=number]{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+button.pri{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer}
+button.pri:disabled{opacity:.45;cursor:default}
+button.ghost{background:none;border:0;color:var(--mute);cursor:pointer;font:inherit;padding:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.chip.A{border-color:var(--a);background:color-mix(in srgb,var(--a) 16%,transparent)}
+.chip.B{border-color:var(--b);background:color-mix(in srgb,var(--b) 16%,transparent)}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.side{border-radius:10px;padding:10px;border:1px dashed var(--line);min-height:62px}
+.side b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
+.side.A b{color:var(--a)}.side.B b{color:var(--b)}
+.scores{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin-bottom:12px}
+.scores input{text-align:center;font-size:24px;font-weight:700;width:100%}
+.mute{color:var(--mute);font-size:14px}
+.err{color:var(--b);font-size:14px;min-height:20px;margin:6px 0 0}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 6px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+td:first-child,th:first-child{text-align:left}
+td.name{font-weight:600}
+.pl{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.pl:last-child{border:0}
+.m{padding:10px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.m:last-child{border:0}
+.m .w{font-weight:700}
+.sc{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.status{font-size:12px;color:var(--mute);text-align:center;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>🏸 Badminton Tracker</h1>
+<nav id="nav"></nav>
+<div id="view"></div>
+<div class="status" id="status"></div>
+</main>
+<script>
+const DEFAULT_MAX = 12;
+const maxP = () => Math.min(100, Math.max(2, +state.max || DEFAULT_MAX));
+let state = {players: [], matches: []};
+let tab = 'match';
+let sel = {};            // playerId -> 'A' | 'B'
+let sa = '', sb = '', err = '', editId = null;
+let docRef = null, mode = 'local';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2, 9);
+const nameOf = id => (state.players.find(p => p.id === id) || {name: '(removed)'}).name;
+
+function save() {
+  if (docRef) { docRef.set(state).catch(() => { $('status').textContent = 'Could not sync – changes may not be saved.'; }); }
+  else { try { localStorage.setItem('badminton-state', JSON.stringify(state)); } catch (e) {} }
+}
+
+function stats() {
+  const s = {};
+  state.players.forEach(p => s[p.id] = {name: p.name, played: 0, won: 0, pf: 0, pa: 0});
+  state.matches.forEach(m => {
+    const aWin = m.sa > m.sb;
+    [[m.a, m.sa, m.sb, aWin], [m.b, m.sb, m.sa, !aWin]].forEach(([ids, f, a, won]) => ids.forEach(id => {
+      if (!s[id]) return;
+      s[id].played++; if (won) s[id].won++; s[id].pf += f; s[id].pa += a;
+    }));
+  });
+  return Object.values(s).sort((x, y) =>
+    (y.won - x.won) || ((y.played ? y.won / y.played : 0) - (x.played ? x.won / x.played : 0)) || ((y.pf - y.pa) - (x.pf - x.pa)) || (y.played - x.played) || x.name.localeCompare(y.name));
+}
+
+function renderNav() {
+  const tabs = [['match', 'New match'], ['table', 'Standings'], ['history', 'History'], ['players', 'Players']];
+  $('nav').innerHTML = tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
+  $('nav').querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.t; err = ''; editId = null; render(); });
+}
+
+function render() {
+  renderNav();
+  const v = $('view');
+  if (tab === 'players') {
+    const used = {};
+    state.matches.forEach(m => m.a.concat(m.b).forEach(id => used[id] = 1));
+    v.innerHTML = `<div class="card"><h2>Players (${state.players.length}/${maxP()})</h2>
+      <div class="row"><input type="text" id="pn" placeholder="Player name" maxlength="24" ${state.players.length >= maxP() ? 'disabled' : ''}>
+      <button class="pri" id="add" ${state.players.length >= maxP() ? 'disabled' : ''}>Add</button></div>
+      <div class="row" style="margin-top:10px"><span class="mute">Max players</span><input type="number" inputmode="numeric" id="mx" min="2" max="100" value="${maxP()}" style="flex:none;width:80px"></div>
+      <p class="err" id="perr">${esc(err)}</p>
+      ${state.players.length ? state.players.map(p => `${editId === p.id ? `<div class="pl"><input type="text" id="en" maxlength="24" value="${esc(p.name)}"><button class="pri" data-sv="${p.id}" style="margin-left:8px">Save</button><button class="ghost" data-cn="1">Cancel</button></div>` : `<div class="pl"><span>${esc(p.name)}</span><span><button class="ghost" data-ed="${p.id}">Rename</button>${used[p.id] ? '<span class="mute">has games</span>' : `<button class="ghost" data-rm="${p.id}">Remove</button>`}</span></div>`}`).join('') : '<p class="mute">Add your players to get started.</p>'}
+      </div>`;
+    const add = () => {
+      const n = $('pn').value.trim();
+      if (!n || state.players.length >= maxP()) return;
+      if (state.players.some(p => p.name.toLowerCase() === n.toLowerCase())) { err = 'That name is already added.'; render(); return; }
+      err = ''; state.players.push({id: uid(), name: n}); save(); render();
+      const el = $('pn'); if (el) el.focus();
+    };
+    $('add').onclick = add;
+    $('mx').onchange = () => {
+      let n = Math.round(+$('mx').value) || DEFAULT_MAX;
+      n = Math.min(100, Math.max(2, state.players.length, n));
+      state.max = n; save(); render();
+    };
+    $('pn').onkeydown = e => { if (e.key === 'Enter') add(); };
+    v.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { state.players = state.players.filter(p => p.id !== b.dataset.rm); delete sel[b.dataset.rm]; save(); render(); });
+    v.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { editId = b.dataset.ed; err = ''; render(); });
+    v.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => { editId = null; err = ''; render(); });
+    const saveName = id => {
+      const n = $('en').value.trim();
+      if (!n) { err = 'Name can’t be empty.'; render(); return; }
+      if (state.players.some(p => p.id !== id && p.name.toLowerCase() === n.toLowerCase())) { err = 'That name is already added.'; render(); return; }
+      const p = state.players.find(p => p.id === id);
+      if (p) p.name = n;
+      editId = null; err = ''; save(); render();
+    };
+    v.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => saveName(b.dataset.sv));
+    const en = $('en');
+    if (en) { en.focus(); en.select(); en.onkeydown = e => { if (e.key === 'Enter') saveName(editId); if (e.key === 'Escape') { editId = null; err = ''; render(); } }; }
+  } else if (tab === 'match') {
+    if (state.players.length < 2) { v.innerHTML = '<div class="card"><p class="mute">Add at least 2 players in the Players tab first.</p></div>'; return; }
+    const A = state.players.filter(p => sel[p.id] === 'A'), B = state.players.filter(p => sel[p.id] === 'B');
+    v.innerHTML = `<div class="card"><h2>Pick players</h2>
+      <p class="mute" style="margin:0 0 10px">Tap a name to cycle: Team A → Team B → none. Choose 1 v 1 or 2 v 2.</p>
+      <div class="chips">${state.players.map(p => `<button class="chip ${sel[p.id] || ''}" data-p="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+      <div class="sides"><div class="side A"><b>Team A</b>${A.length ? esc(A.map(p => p.name).join(' & ')) : '<span class="mute">–</span>'}</div>
+      <div class="side B"><b>Team B</b>${B.length ? esc(B.map(p => p.name).join(' & ')) : '<span class="mute">–</span>'}</div></div>
+      <h2>Final score</h2>
+      <div class="scores"><input type="number" inputmode="numeric" min="0" id="sa" placeholder="A" value="${esc(sa)}"><span class="mute">–</span><input type="number" inputmode="numeric" min="0" id="sb" placeholder="B" value="${esc(sb)}"></div>
+      <button class="pri" id="rec" style="width:100%">Record match</button>
+      <p class="err">${esc(err)}</p></div>`;
+    v.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+      const id = b.dataset.p, c = sel[id];
+      if (!c) sel[id] = 'A'; else if (c === 'A') sel[id] = 'B'; else delete sel[id];
+      sa = $('sa').value; sb = $('sb').value; err = ''; render();
+    });
+    $('rec').onclick = () => {
+      const a = state.players.filter(p => sel[p.id] === 'A').map(p => p.id), b = state.players.filter(p => sel[p.id] === 'B').map(p => p.id);
+      const x = $('sa').value, y = $('sb').value; sa = x; sb = y;
+      if (!a.length || a.length !== b.length || a.length > 2) { err = 'Pick 1 v 1 or 2 v 2.'; render(); return; }
+      if (x === '' || y === '' || +x < 0 || +y < 0) { err = 'Enter both scores.'; render(); return; }
+      if (+x === +y) { err = 'Scores can’t be tied – someone has to win.'; render(); return; }
+      state.matches.push({id: uid(), a, b, sa: +x, sb: +y, t: Date.now()});
+      save(); sel = {}; sa = ''; sb = ''; err = ''; tab = 'table'; render();
+    };
+  } else if (tab === 'table') {
+    const rows = stats();
+    v.innerHTML = `<div class="card"><h2>Standings</h2>${rows.length ? `<div class="wrap"><table><tr><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Win %</th><th>Pts +/−</th></tr>
+      ${rows.map(r => `<tr><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.played - r.won}</td><td>${r.played ? Math.round(100 * r.won / r.played) + '%' : '–'}</td><td>${r.pf - r.pa > 0 ? '+' : ''}${r.pf - r.pa}</td></tr>`).join('')}</table></div>` : '<p class="mute">No players yet.</p>'}
+      <p class="mute" style="margin:10px 0 0">${state.matches.length} match${state.matches.length === 1 ? '' : 'es'} recorded.</p></div>`;
+  } else {
+    const ms = state.matches.slice().reverse();
+    v.innerHTML = `<div class="card"><h2>Match history</h2>${ms.length ? ms.map(m => {
+      const aw = m.sa > m.sb, d = new Date(m.t).toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
+      return `<div class="m"><div><div class="${aw ? 'w' : ''}" style="color:var(--a)">${esc(m.a.map(nameOf).join(' & '))}</div><div class="${aw ? '' : 'w'}" style="color:var(--b)">${esc(m.b.map(nameOf).join(' & '))}</div><div class="mute">${d}</div></div>
+      <div style="text-align:right"><div class="sc">${m.sa} – ${m.sb}</div><button class="ghost" data-del="${m.id}">Delete</button></div></div>`;
+    }).join('') : '<p class="mute">No matches yet.</p>'}</div>`;
+    v.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
+      if (b.dataset.arm !== '1') { b.dataset.arm = '1'; b.textContent = 'Tap to confirm'; return; }
+      state.matches = state.matches.filter(m => m.id !== b.dataset.del); save(); render();
+    });
+  }
+}
+
+function norm(d) {
+  const c = JSON.parse(JSON.stringify(d || {}));
+  return {players: Array.isArray(c.players) ? c.players : [], matches: Array.isArray(c.matches) ? c.matches : [], max: c.max};
+}
+
+render();
+(async () => {
+  try {
+    const db = window.claude && claude.use ? await claude.use('db') : null;
+    if (db) {
+      docRef = db.doc('badminton/state');
+      mode = 'shared';
+      $('status').textContent = 'Shared – everyone with the link sees the same games.';
+      docRef.onSnapshot(s => { state = norm(s.exists ? s.data() : null); render(); },
+        () => { docRef = null; mode = 'local'; $('status').textContent = 'Sync unavailable – saving on this device only.'; });
+      return;
+    }
+  } catch (e) {}
+  try { state = norm(JSON.parse(localStorage.getItem('badminton-state'))); } catch (e) {}
+  $('status').textContent = 'Saved on this device only.';
+  render();
+})();
+</script>
+</body>
+</html>

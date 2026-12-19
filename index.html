@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<title>Badminton Tracker</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<main>
+<h1>🏸 Badminton Tracker</h1>
+<nav id="nav"></nav>
+<div id="view"></div>
+<div class="status" id="status"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/app.js"></script>
+<script>
+let me = null, tab = 'live';
+let live = [], mineList = [], players = [];
+let sigLive = '', sigMine = '', busy = false, armed = '', loginErr = '', loginUser = '', lastOk = null;
+const ui = {};
+const G = id => ui[id] || (ui[id] = {exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, hist: null, ver: null});
+
+const names = a => a.map(x => x.name).join(' & ');
+const mstr = m => `${names(m.team_a)} ${m.score_a}–${m.score_b} ${names(m.team_b)}`;
+const fmt = t => new Date(t).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+function left(exp) {
+  const m = Math.max(0, Math.round((new Date(exp) - Date.now()) / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`;
+}
+const gameById = id => [...live, ...mineList].find(p => p.game.id === id);
+const hasIds = p => p.players.length > 0 && 'user_id' in p.players[0];
+
+// ---------- data ----------
+async function refresh({mine = false} = {}) {
+  let pub;
+  try { pub = await rpc('get_live_games', {p_token: token()}, {auth: false}); }
+  catch (e) {
+    if (e.code !== 'unauthenticated') throw e;
+    me = null;
+    pub = await rpc('get_live_games', {p_token: null}, {auth: false});
+  }
+  let changed = false;
+  const nl = JSON.stringify(pub);
+  if (nl !== sigLive) { sigLive = nl; live = pub; changed = true; }
+  if (mine && me) {
+    const m = await rpc('my_games');
+    const nm = JSON.stringify(m);
+    if (nm !== sigMine) { sigMine = nm; mineList = m; changed = true; }
+  }
+  if (!me) { mineList = []; sigMine = ''; }
+  lastOk = new Date();
+  return changed;
+}
+async function loadPlayers() {
+  try { players = await rpc('list_players'); } catch (e) { players = []; }
+}
+
+// ---------- rendering ----------
+function renderNav() {
+  const t = [['live', 'Live']];
+  if (me) { t.push(['mine', 'My games']); if (can(me, 'add_games')) t.push(['new', 'New game']); }
+  t.push(['account', me ? me.display_name : 'Log in']);
+  $('nav').innerHTML = t.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}</button>`).join('');
+}
+
+function standingsTable(rows) {
+  if (!rows.length) return '';
+  return `<div class="wrap"><table><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>Win%</th><th>+/−</th></tr>
+    ${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td>
+    <td>${r.played ? Math.round(100 * r.won / r.played) + '%' : '–'}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table></div>`;
+}
+
+const isEdited = m => new Date(m.updated_at) - new Date(m.created_at) > 500;
+function matchRow(m, canEdit, canDel, id, canHist) {
+  const aw = m.score_a > m.score_b;
+  const edited = isEdited(m);
+  const btns = (canEdit || canDel || (canHist && edited)) ? `<div>${canHist && edited ? `<button class="ghost" data-act="mhist" data-g="${id}" data-m="${m.id}">History</button>` : ''}${canEdit ? `<button class="ghost" data-act="editm" data-g="${id}" data-m="${m.id}">Edit</button>` : ''}${canDel ? `<button class="ghost danger" data-act="delm" data-g="${id}" data-m="${m.id}">${armed === 'delm:' + m.id ? 'Confirm' : 'Delete'}</button>` : ''}</div>` : '';
+  return `<div class="m"><div class="grow"><div class="A-c ${aw ? 'w' : ''}">${esc(names(m.team_a))}</div><div class="B-c ${aw ? '' : 'w'}">${esc(names(m.team_b))}</div>
+    <div class="mute small">${fmt(m.created_at)}${edited ? ` · <span class="edited">edited ${fmt(m.updated_at)}</span>` : ''}</div></div><div><div class="sc">${m.score_a} – ${m.score_b}</div>${btns}</div></div>`;
+}
+
+function matchForm(p, s) {
+  const g = p.game, parts = p.players.filter(x => x.user_id);
+  const A = parts.filter(x => s.sel[x.user_id] === 'A'), B = parts.filter(x => s.sel[x.user_id] === 'B');
+  return `<div class="panel"><h2>${s.editMatch ? 'Edit match' : 'New match'}</h2>
+    <p class="mute" style="margin:0 0 10px">Tap a name: Team A → Team B → none. Each team has 1 or 2 players.</p>
+    <div class="chips">${parts.map(x => `<button class="chip ${s.sel[x.user_id] || ''}" data-act="pick" data-g="${g.id}" data-u="${x.user_id}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="sides"><div class="side A"><b>Team A</b>${A.length ? esc(names(A)) : '<span class="mute">–</span>'}</div>
+    <div class="side B"><b>Team B</b>${B.length ? esc(names(B)) : '<span class="mute">–</span>'}</div></div>
+    <div class="scores"><input type="number" inputmode="numeric" min="0" placeholder="A" data-in="sa" data-g="${g.id}" value="${esc(s.sa)}"><span class="mute">–</span>
+    <input type="number" inputmode="numeric" min="0" placeholder="B" data-in="sb" data-g="${g.id}" value="${esc(s.sb)}"></div>
+    <div class="row"><button class="pri" data-act="savematch" data-g="${g.id}">${s.editMatch ? 'Save changes' : 'Record match'}</button><button class="ghost" data-act="cancel" data-g="${g.id}">Cancel</button></div></div>`;
+}
+
+function editPanel(p, s) {
+  const g = p.game;
+  const cur = p.players.filter(x => x.user_id).map(x => ({id: x.user_id, display_name: x.name}));
+  const all = [...players];
+  cur.forEach(c => { if (!all.some(a => a.id === c.id)) all.push(c); });
+  return `<div class="panel"><h2>Edit game</h2><div class="stack">
+    <input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="${g.id}" value="${esc(s.title)}">
+    <div class="mute">Participants (players who already have matches can't be removed)</div>
+    <div class="chips">${all.map(x => `<button class="chip ${s.pick[x.id] ? 'on' : ''}" data-act="pickp" data-g="${g.id}" data-u="${x.id}">${esc(x.display_name)}</button>`).join('')}</div>
+    <div class="row"><button class="pri" data-act="savegame" data-g="${g.id}">Save</button><button class="ghost" data-act="cancel" data-g="${g.id}">Cancel</button></div></div></div>`;
+}
+
+function histText(h) {
+  const c = h.changes || {};
+  const pl = () => [c.added && c.added.length ? 'Added ' + c.added.join(', ') : '', c.removed && c.removed.length ? 'Removed ' + c.removed.join(', ') : ''].filter(Boolean).join('. ');
+  switch (h.action) {
+    case 'game_created': return `Created “${c.after && c.after.title}” with ${((c.after && c.after.players) || []).join(', ')}`;
+    case 'game_updated': return c.before && c.before.title !== undefined ? 'Renamed game' : pl();
+    case 'player_added': case 'player_removed': return pl();
+    case 'match_added': return 'Added match';
+    case 'match_edited': return 'Edited match';
+    case 'match_deleted': return 'Deleted match';
+    case 'game_closed': return 'Closed the game';
+    case 'game_reopened': return 'Reopened the game';
+    default: return h.action;
+  }
+}
+function histDiff(h) {
+  const c = h.changes || {};
+  if (h.action === 'match_added' && c.after) return `<ins>${esc(mstr(c.after))}</ins>`;
+  if (h.action === 'match_deleted' && c.before) return `<del>${esc(mstr(c.before))}</del>`;
+  if (h.action === 'match_edited' && c.before && c.after) return `<del>${esc(mstr(c.before))}</del> → <ins>${esc(mstr(c.after))}</ins>`;
+  if (h.action === 'game_updated' && c.before && c.before.title !== undefined) return `<del>${esc(c.before.title)}</del> → <ins>${esc(c.after.title)}</ins>`;
+  return '';
+}
+
+function historyPanel(p, s) {
+  const g = p.game;
+  const list = s.hist && s.mfilter ? s.hist.filter(h => { const c = h.changes || {}; return (c.after && c.after.id === s.mfilter) || (c.before && c.before.id === s.mfilter); }) : s.hist;
+  const body = list === null ? '<p class="mute">Loading…</p>' : !list.length ? '<p class="mute">No history.</p>' :
+    list.map(h => `<div class="h"><div class="top"><span><span class="v">v${h.version}</span> · ${esc(h.actor_name)}</span><span class="mute small">${fmt(h.at)}</span></div>
+      <div>${esc(histText(h))}</div>${histDiff(h) ? `<div class="diff">${histDiff(h)}</div>` : ''}
+      <button class="ghost" data-act="hview" data-g="${g.id}" data-v="${h.version}">View this version</button></div>`).join('');
+  let ver = '';
+  if (s.ver) {
+    const v = s.ver;
+    ver = `<div class="card flat" style="margin-top:12px"><div class="topbar"><h2 style="margin:0">Game as of v${v.version} · ${fmt(v.at)}</h2><button class="ghost" data-act="hclose" data-g="${g.id}">Close</button></div>
+      ${standingsTable(v.standings)}${v.matches.length ? [...v.matches].reverse().map(m => matchRow(m, false, false, g.id, false)).join('') : '<p class="mute">No matches yet.</p>'}</div>`;
+  }
+  const title = s.mfilter ? 'History of this match' : 'History';
+  const more = s.mfilter ? `<button class="ghost" data-act="hall" data-g="${g.id}">Show whole game</button>` : '';
+  return `<div class="panel"><div class="topbar"><h2 style="margin:0">${title}</h2>${more}</div>${body}${ver}</div>`;
+}
+
+function card(p, where) {
+  const g = p.game, s = G(g.id), full = hasIds(p);
+  const isSuper = !!me && me.role === 'super_admin';
+  const isOwner = !!me && full && g.created_by === me.id;
+  const isPart = !!me && full && p.players.some(x => x.user_id === me.id);
+  const open = g.is_live || isSuper;
+  const canAdd = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'add_matches');
+  const canEditM = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'edit_matches');
+  const canDelM = !!me && full && open && (isOwner || isSuper) && can(me, 'delete_matches');
+  const canManage = !!me && full && open && (isOwner || isSuper);
+  const canHist = !!me && full && (isPart || isOwner || isSuper);
+  const exp = s.exp !== undefined ? s.exp : where === 'live';
+  const badge = g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.expires_at)}</span>` :
+    `<span class="badge off">${g.status === 'closed' ? 'Closed' : 'Ended'}</span>`;
+  const sub = [g.created_by_name ? 'by ' + esc(g.created_by_name) : '', fmt(g.created_at), `${p.players.length} players`, `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
+  let h = `<div class="card" data-card="${g.id}"><div class="game-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3>${esc(g.title)}</h3><div class="mute">${sub}</div></div>${badge}</div>`;
+  if (exp) {
+    const acts = [];
+    if (canAdd && s.mode !== 'match') acts.push(`<button class="pri" data-act="add" data-g="${g.id}">Add match</button>`);
+    if (canManage && g.status === 'open' && s.mode !== 'edit') acts.push(`<button class="sec" data-act="edit" data-g="${g.id}">Edit game</button>`);
+    if (canHist) acts.push(`<button class="sec" data-act="hist" data-g="${g.id}">${s.mode === 'history' && !s.mfilter ? 'Hide history' : 'History'}</button>`);
+    if (canManage && g.status === 'open') acts.push(`<button class="ghost danger" data-act="close" data-g="${g.id}">${armed === 'close:' + g.id ? 'Tap to confirm' : 'Close game'}</button>`);
+    if (isSuper && (g.status === 'closed' || !g.is_live)) acts.push(`<button class="ghost" data-act="reopen" data-g="${g.id}">${armed === 'reopen:' + g.id ? 'Tap to confirm' : 'Reopen'}</button>`);
+    if (isSuper) acts.push(`<button class="ghost danger" data-act="delgame" data-g="${g.id}">${armed === 'delgame:' + g.id ? 'Tap to confirm delete' : 'Delete game'}</button>`);
+    if (acts.length) h += `<div class="actions">${acts.join('')}</div>`;
+    if (s.mode === 'match') h += matchForm(p, s);
+    if (s.mode === 'edit') h += editPanel(p, s);
+    if (s.mode === 'history') h += historyPanel(p, s);
+    h += standingsTable(p.standings);
+    const ms = [...p.matches].reverse();
+    h += `<div style="margin-top:8px">${ms.length ? ms.map(m => matchRow(m, canEditM, canDelM, g.id, canHist)).join('') : '<p class="mute">No matches yet.</p>'}</div>`;
+  }
+  h += `<p class="err">${esc(s.err)}</p></div>`;
+  return h;
+}
+
+function renderLive() {
+  return live.length ? live.map(p => card(p, 'live')).join('') :
+    '<div class="empty"><b>No live games right now</b>Games appear here while they are open (up to 4 hours).</div>';
+}
+function renderMine() {
+  const done = mineList.filter(p => !p.game.is_live);
+  return done.length ? done.map(p => card(p, 'mine')).join('') :
+    '<div class="empty"><b>No finished games yet</b>Games you played in show up here once they end.</div>';
+}
+function renderNew() {
+  const s = G('__new');
+  if (s.title === '') s.title = 'Badminton ' + new Date().toLocaleDateString([], {month: 'short', day: 'numeric'});
+  return `<div class="card"><h2>New game</h2><div class="stack">
+    <input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="__new" value="${esc(s.title)}">
+    <div class="mute">Who's playing? (${Object.values(s.pick).filter(Boolean).length} selected, minimum 2)</div>
+    <div class="chips">${players.map(x => `<button class="chip ${s.pick[x.id] ? 'on' : ''}" data-act="newpick" data-u="${x.id}">${esc(x.display_name)}</button>`).join('') || '<span class="mute">No players yet. Ask the super admin to add some.</span>'}</div>
+    <p class="mute small" style="margin:0">The game stays editable for 4 hours.</p>
+    <button class="pri block" data-act="create">Start game</button></div><p class="err">${esc(s.err)}</p></div>`;
+}
+function renderAccount() {
+  if (me) {
+    return `<div class="card"><h2>Account</h2><h3>${esc(me.display_name)}</h3><p class="mute" style="margin:4px 0 16px">@${esc(me.username)} · ${esc(me.role.replace('_', ' '))}</p>
+      <div class="actions" style="margin:0"><button class="sec" data-act="logout">Log out</button>${can(me, 'edit_users') ? '<a href="admin.html"><button class="sec">Manage users</button></a>' : ''}</div></div>`;
+  }
+  return `<div class="card"><h2>Log in</h2><form id="lf" class="stack">
+    <input type="text" id="lu" placeholder="Username" autocomplete="username" autocapitalize="none" value="${esc(loginUser)}" required>
+    <input type="password" id="lp" placeholder="Passcode" autocomplete="current-password" required>
+    <button class="pri block" type="submit">Log in</button></form><p class="err">${esc(loginErr)}</p>
+    <p class="mute small" style="margin:12px 0 0">Accounts are created by the admin. Watching live games doesn't need one.</p></div>`;
+}
+
+function render() {
+  renderNav();
+  $('view').innerHTML = tab === 'live' ? renderLive() : tab === 'mine' ? renderMine() : tab === 'new' ? renderNew() : renderAccount();
+  if (tab === 'account' && !me) bindLogin();
+  setStatus();
+}
+function setStatus() {
+  $('status').textContent = lastOk ? `Updated ${lastOk.toLocaleTimeString()} · live games refresh every 5 seconds` : '';
+}
+function bindLogin() {
+  const f = $('lf'); if (!f) return;
+  $('lu').oninput = e => { loginUser = e.target.value; };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      loginUser = $('lu').value.trim();
+      me = await login(loginUser, $('lp').value);
+      loginErr = ''; loginUser = ''; tab = 'live';
+      await refresh({mine: true});
+    } catch (err) { loginErr = err.message; }
+    render();
+  };
+}
+
+// ---------- actions ----------
+async function run(id, fn) {
+  const s = G(id); s.err = ''; busy = true;
+  try { await fn(); await refresh({mine: true}); }
+  catch (e) {
+    s.err = e.message;
+    if (e.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = e.message; }
+    else if (['version_conflict', 'window_expired', 'game_closed'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
+  }
+  busy = false;
+  render();
+}
+const ver = id => gameById(id).game.version;
+
+$('nav').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  tab = b.dataset.tab; armed = '';
+  render();
+  try {
+    if (tab === 'mine') await refresh({mine: true});
+    if (tab === 'live') await refresh();
+    if (tab === 'new') await loadPlayers();
+  } catch (x) {}
+  render();
+});
+
+$('view').addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.in) G(t.dataset.g)[t.dataset.in] = t.value;
+});
+
+$('view').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act, id = b.dataset.g, u = b.dataset.u, m = b.dataset.m;
+  const key = act + ':' + (m || id || '');
+  if (armed && armed !== key) armed = '';
+  const confirm2 = () => { if (armed === key) { armed = ''; return true; } armed = key; render(); return false; };
+  const s = id ? G(id) : null;
+  const p = id && id !== '__new' ? gameById(id) : null;
+
+  if (act === 'logout') { await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
+  if (act === 'toggle') { const cur = s.exp !== undefined ? s.exp : b.dataset.where === 'live'; s.exp = !cur; render(); return; }
+  if (act === 'cancel') { s.mode = null; s.err = ''; render(); return; }
+
+  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: ''}); render(); return; }
+  if (act === 'editm') {
+    const mm = p.matches.find(x => x.id === m);
+    const sel = {}; mm.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); mm.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
+    Object.assign(s, {mode: 'match', editMatch: m, sel, sa: String(mm.score_a), sb: String(mm.score_b), err: ''}); render(); return;
+  }
+  if (act === 'pick') { const c = s.sel[u]; if (!c) s.sel[u] = 'A'; else if (c === 'A') s.sel[u] = 'B'; else delete s.sel[u]; render(); return; }
+  if (act === 'savematch') {
+    const a = Object.keys(s.sel).filter(k => s.sel[k] === 'A'), bb = Object.keys(s.sel).filter(k => s.sel[k] === 'B');
+    if (a.length < 1 || a.length > 2 || bb.length < 1 || bb.length > 2) { s.err = INPUT_FIELDS.teams; render(); return; }
+    if (s.sa === '' || s.sb === '' || +s.sa < 0 || +s.sb < 0 || +s.sa === +s.sb) { s.err = INPUT_FIELDS.scores; render(); return; }
+    await run(id, async () => {
+      if (s.editMatch) await rpc('edit_match', {p_match_id: s.editMatch, p_team_a: a, p_team_b: bb, p_score_a: +s.sa, p_score_b: +s.sb, p_expected_version: ver(id)});
+      else await rpc('add_match', {p_game_id: id, p_team_a: a, p_team_b: bb, p_score_a: +s.sa, p_score_b: +s.sb, p_expected_version: ver(id)});
+      Object.assign(s, {mode: null, editMatch: null, sel: {}, sa: '', sb: ''});
+    });
+    return;
+  }
+  if (act === 'delm') { if (!confirm2()) return; await run(id, () => rpc('delete_match', {p_match_id: m, p_expected_version: ver(id)})); return; }
+
+  if (act === 'edit') {
+    await loadPlayers();
+    s.mode = 'edit'; s.title = p.game.title; s.pick = {}; s.err = '';
+    p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
+    render(); return;
+  }
+  if (act === 'pickp') { s.pick[u] = !s.pick[u]; render(); return; }
+  if (act === 'savegame') {
+    await run(id, async () => {
+      let v = ver(id);
+      const ids = Object.keys(s.pick).filter(k => s.pick[k]);
+      const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
+      if (s.title.trim() !== p.game.title) { const r = await rpc('update_game', {p_game_id: id, p_title: s.title, p_expected_version: v}); v = r.game.version; }
+      if ([...ids].sort().join() !== cur) await rpc('set_game_players', {p_game_id: id, p_player_ids: ids, p_expected_version: v});
+      s.mode = null;
+    });
+    return;
+  }
+  if (act === 'close') { if (!confirm2()) return; await run(id, () => rpc('close_game', {p_game_id: id, p_expected_version: ver(id)})); return; }
+  if (act === 'reopen') { if (!confirm2()) return; await run(id, () => rpc('reopen_game', {p_game_id: id, p_expected_version: ver(id)})); return; }
+  if (act === 'delgame') { if (!confirm2()) return; await run(id, () => rpc('delete_game', {p_game_id: id})); return; }
+
+  if (act === 'hist') {
+    if (s.mode === 'history' && !s.mfilter) { s.mode = null; render(); return; }
+    Object.assign(s, {mode: 'history', hist: null, ver: null, mfilter: null, err: ''}); render();
+    try { s.hist = await rpc('get_game_history', {p_game_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
+    render(); return;
+  }
+  if (act === 'mhist' || act === 'hall') {
+    Object.assign(s, {mode: 'history', hist: null, ver: null, mfilter: act === 'mhist' ? m : null, err: ''}); render();
+    try { s.hist = await rpc('get_game_history', {p_game_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
+    render(); return;
+  }
+  if (act === 'hview') {
+    try { s.ver = await rpc('get_game_version', {p_game_id: id, p_version: +b.dataset.v}); s.err = ''; } catch (x) { s.err = x.message; }
+    render(); return;
+  }
+  if (act === 'hclose') { s.ver = null; render(); return; }
+
+  if (act === 'newpick') { const n = G('__new'); n.pick[u] = !n.pick[u]; render(); return; }
+  if (act === 'create') {
+    const n = G('__new'), ids = Object.keys(n.pick).filter(k => n.pick[k]);
+    if (ids.length < 2) { n.err = INPUT_FIELDS.players; render(); return; }
+    n.err = ''; busy = true;
+    try {
+      await rpc('create_game', {p_title: n.title, p_player_ids: ids});
+      Object.assign(n, {title: '', pick: {}, err: ''});
+      tab = 'live'; await refresh({mine: true});
+    } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
+    busy = false; render(); return;
+  }
+});
+
+// ---------- polling ----------
+function canRerender() {
+  if (tab !== 'live' && tab !== 'mine') return false;
+  const a = document.activeElement;
+  if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return false;
+  return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit');
+}
+async function poll() {
+  if (document.hidden || busy) return;
+  try {
+    const changed = await refresh({mine: tab === 'mine'});
+    if (changed && canRerender()) render(); else setStatus();
+  } catch (e) { $('status').textContent = 'Offline – retrying…'; }
+}
+
+(async () => {
+  me = await whoami();
+  render();
+  try { await refresh({mine: !!me}); } catch (e) { $('status').textContent = 'Could not reach the server.'; }
+  render();
+  setInterval(poll, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+})();
+</script>
+</body>
+</html>

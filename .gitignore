@@ -1,0 +1,3 @@
+*.local.sql
+.env
+.DS_Store

@@ -1,0 +1,53 @@
+# Tasks: Badminton Tracker
+
+Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with every change (constitution, Governance).
+
+## Phase 0: Spec
+- [x] T001 Constitution (`.specify/memory/constitution.md`)
+- [x] T002 Spec, plan, research, data model, RPC contracts, quickstart
+- [x] T003 Confirm the two open assumptions in spec.md (super admin bypasses window; players cannot delete matches)
+- [x] T004 Remove the superseded single-document `schema.sql` (open policies, never applied)
+
+## Phase 1: Foundation (US: all)
+- [x] T010 `supabase/migrations/…_schema.sql`: tables (applied to remote 2026-12-19), constraints, unique `lower(username)`, enable RLS, revoke all from anon/authenticated
+- [x] T011 `supabase/migrations/…_permissions.sql`: seed (applied 2026-12-19) roles, permissions, role_permissions, and `can(user, perm, game)`
+
+## Phase 2: Auth (FR-002, FR-014)
+- [x] T020 `supabase/migrations/…_auth.sql`: `login`, `logout`, `whoami`, token hashing, lockout (applied; `db/tests_auth.sql` passes)
+- [x] T021 `db/seed_super_admin.example.sql`; super admin created from the gitignored `.local.sql` copy
+
+## Phase 3: Users (US6, FR-003/004/008/015)
+- [x] T030 `supabase/migrations/…_users.sql`: list, create, update, reset passcode, delete, list roles, last-super-admin guard (applied; `db/tests_users.sql` passes). Also made `game_players.user_id` nullable/SET NULL
+- [x] T031 `admin.html`, `assets/app.js`, `assets/style.css` (login, user table, add/edit/delete, reset passcode, roles view). Browser check pending until the super admin is seeded (T021)
+
+## Phase 4: Games and matches (US2, US3, US7, FR-005–010)
+- [x] T040 `supabase/migrations/…_games.sql`: `app_write_version` (bump, history, snapshot), `app_game_for_write` (lock, permission, window, version), `app_standings` (works on any snapshot), `app_game_payload`
+- [x] T041 Game RPCs: create, update, set players, close, reopen, delete
+- [x] T042 Match RPCs: add, edit, delete with validation (each team 1–2 players: 1v1, 1v2, 2v1, 2v2; used by both add and edit)
+
+## Phase 5: Reads (US1, US4, US5, FR-001/011/012/013)
+- [x] T050 `get_live_games` (public form, no user ids), `my_games`, `get_game`
+- [x] T051 `get_game_history`, `get_game_version` (`db/tests_reads.sql` passes)
+
+## Phase 6: UI
+- [x] T060 `assets/app.js` (client, session in localStorage, rpc wrapper, error mapping); polling lives in `index.html`
+- [x] T061 `index.html`: single page with tabs (Live, My games, New game, Log in/Account); Spotify-inspired dark theme from `DESIGN.md`; live games, standings, login, my games, create game, match entry (UI hint and validation: 1v1, 1v2, 2v1, 2v2; the original tracker only allowed equal sizes)
+- [x] T062 History panel: timeline, before/after, view version N
+
+## Phase 7: Verify and deploy
+- [x] T070 `db/tests_auth|users|games|reads.sql`: allow/deny matrix, anon lockdown, conflict, window, lockout (all pass on remote)
+- [x] T071 Quickstart checklist run by the owner in a browser (2026-12-19)
+- [ ] T072 Enable GitHub Pages (personal account `ShreyasSR`)
+
+## Change Log
+- 2026-12-19: Pre-publish review: no secrets in tracked files, `.gitignore` covers `*.local.sql`, `.env`, `supabase/.temp`. Added README. Only T072 (GitHub Pages) remains.
+- 2026-12-19: History made easier to find. Matches that were edited show an "edited <time>" marker and a per-match History button (shows just that match's add/edit/delete entries, with "Show whole game"). Game action buttons (Add match, Edit game, History, Close) moved above the standings. Verified headlessly for both admin and player editors.
+- 2026-12-19: Phase 6 done. UI is a single page with tabs, styled from `DESIGN.md` (Spotify, via `npx getdesign@latest add spotify`). Migration 10 adds `get_live_games(p_token)` (full payload for games the caller can view, public form otherwise) and `list_players` (participant picker for admins). Verified end to end with a headless run (jsdom) of the real page against the live project: login errors, create game, anonymous read-only view, add/edit match, tie validation, history diff and version view, stale-version conflict plus retry, close, My games, logout. Test users and games were deleted afterwards.
+- 2026-12-19: Phase 5 done (migration 9). Public live output strips user ids and `created_by`. Latest-version standings equal live standings (SC-004 verified in tests).
+- 2026-12-19: Phase 4 done (migrations 6–8). `db/tests_games.sql` passes on remote (formats, permissions, owner scope, window, versions, history, cascade, user deletion). Added `app_standings(snapshot)` so historical versions get standings too; `matches` timestamps use `clock_timestamp()`.
+- 2026-12-19: Phase 3 done: user RPCs applied and tested (create/edit/reset/delete, case-insensitive usernames, forbidden for non-super-admins, last-super-admin guard, session revocation). `admin.html` and shared `assets/app.js` written. Live API check with the publishable key: direct table reads denied, helpers not exposed.
+- 2026-12-19: Match formats now 1v1, 1v2, 2v1, 2v2 (spec, data model, contracts, tasks updated). No schema change needed.
+- 2026-12-19: Applied auth migration (login returns `{ok:false,error}` instead of raising so failed attempts persist). Auth tests pass on remote and roll back.
+- 2026-12-19: Linked Supabase project plpyasirkjygoxpyueap; applied migrations 1–3 and verified lockdown (0 table grants to API roles, RLS on all tables, 3 roles / 12 permissions / 28 grants seeded). SQL moved from `db/` to `supabase/migrations/`.
+- 2026-12-19: Phase 1 SQL written (`db/001`, `db/002`), not yet applied. Replaced `view_all_games` with scope-driven `view_games`; `match_players` gets a `slot` column.
+- 2026-12-19: Initial task list.

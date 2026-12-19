@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Badminton Tracker – Admin</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<main>
+<div class="topbar"><h1>🏸 User admin</h1><a href="index.html" class="mute">← Tracker</a></div>
+<div id="view"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="assets/app.js"></script>
+<script>
+let me = null, users = [], roles = [], editId = null, resetId = null, armed = null;
+let msg = '', err = '', loginErr = '';
+
+const roleLabel = r => r.replace('_', ' ');
+
+async function load() {
+  try {
+    [users, roles] = await Promise.all([rpc('list_users'), rpc('list_roles')]);
+  } catch (e) { err = e.message; if (e.code === 'unauthenticated') me = null; }
+  render();
+}
+
+function renderLogin(v) {
+  v.innerHTML = `<div class="card"><h2>Super admin login</h2>
+    <form id="lf" class="stack">
+      <input type="text" id="lu" placeholder="Username" autocomplete="username" autocapitalize="none" required>
+      <input type="password" id="lp" placeholder="Passcode" autocomplete="current-password" required>
+      <button class="pri" type="submit">Log in</button>
+    </form><p class="err">${esc(loginErr)}</p></div>`;
+  $('lf').onsubmit = async e => {
+    e.preventDefault();
+    try {
+      me = await login($('lu').value.trim(), $('lp').value);
+      loginErr = '';
+      if (!can(me, 'edit_users')) { loginErr = 'This page is for super admins only.'; await logout(); me = null; render(); return; }
+      await load();
+    } catch (e) { loginErr = e.message; render(); }
+  };
+}
+
+function userRow(u) {
+  if (editId === u.id) {
+    return `<div class="urow stack">
+      <div class="grid2"><input type="text" id="en" maxlength="40" value="${esc(u.display_name)}" placeholder="Name">
+      <select id="er">${roles.map(r => `<option value="${esc(r.name)}" ${r.name === u.role ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('')}</select></div>
+      <label class="row mute"><input type="checkbox" id="ea" ${u.active ? 'checked' : ''}> Active (can log in)</label>
+      <div class="row"><button class="pri" data-sv="${u.id}">Save</button><button class="ghost" data-cn="1">Cancel</button></div></div>`;
+  }
+  if (resetId === u.id) {
+    return `<div class="urow stack"><b>Reset passcode for ${esc(u.display_name)}</b>
+      <div class="row"><input type="text" id="rp" placeholder="New passcode (min 6)" autocomplete="off"><button class="pri" data-rs="${u.id}">Set</button><button class="ghost" data-cn="1">Cancel</button></div></div>`;
+  }
+  const isMe = me && u.id === me.id;
+  return `<div class="urow"><div class="meta">
+    <div><b>${esc(u.display_name)}</b> <span class="mute">@${esc(u.username)}</span><br>
+      <span class="badge">${esc(roleLabel(u.role))}</span> ${u.active ? '' : '<span class="badge off">inactive</span>'}${isMe ? ' <span class="badge">you</span>' : ''}</div>
+    <div class="acts"><button class="ghost" data-ed="${u.id}">Edit</button><button class="ghost" data-pw="${u.id}">Passcode</button>
+      <button class="ghost danger" data-rm="${u.id}">${armed === u.id ? 'Tap to confirm' : 'Delete'}</button></div></div></div>`;
+}
+
+function renderApp(v) {
+  v.innerHTML = `<div class="card"><div class="topbar"><h2 style="margin:0">Signed in as ${esc(me.display_name)}</h2><button class="ghost" id="lo">Log out</button></div></div>
+    <div class="card"><h2>Add user</h2>
+      <form id="af" class="stack">
+        <div class="grid2"><input type="text" id="au" placeholder="Username (you choose)" maxlength="24" autocapitalize="none" autocomplete="off" required>
+        <input type="text" id="an" placeholder="Display name" maxlength="40" required></div>
+        <div class="grid2"><input type="text" id="ap" placeholder="Passcode (min 6)" autocomplete="off" required>
+        <select id="ar">${roles.map(r => `<option value="${esc(r.name)}" ${r.name === 'player' ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('')}</select></div>
+        <button class="pri" type="submit">Add user</button>
+      </form></div>
+    <div class="card"><h2>Users (${users.length})</h2><p class="err">${esc(err)}</p><p class="ok">${esc(msg)}</p>
+      ${users.map(userRow).join('') || '<p class="mute">No users.</p>'}</div>
+    <div class="card"><h2>Roles</h2>${roles.map(r => `<p style="margin:0 0 8px"><b>${esc(roleLabel(r.name))}</b><br><span class="mute">${esc(r.description)}</span><br>
+      <span class="mute">${r.permissions.map(p => esc(p.permission) + ' (' + esc(p.scope) + ')').join(', ')}</span></p>`).join('')}</div>`;
+
+  const act = async (fn, ok) => {
+    err = ''; msg = '';
+    try { await fn(); msg = ok; editId = resetId = armed = null; await load(); }
+    catch (e) { err = e.message; if (e.code === 'unauthenticated') me = null; render(); }
+  };
+  $('lo').onclick = async () => { await logout(); me = null; users = []; render(); };
+  $('af').onsubmit = e => {
+    e.preventDefault();
+    act(() => rpc('create_user', {p_username: $('au').value, p_display_name: $('an').value, p_passcode: $('ap').value, p_role: $('ar').value}), 'User added.');
+  };
+  v.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { editId = b.dataset.ed; resetId = armed = null; err = msg = ''; render(); });
+  v.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { resetId = b.dataset.pw; editId = armed = null; err = msg = ''; render(); });
+  v.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => { editId = resetId = armed = null; render(); });
+  v.querySelectorAll('[data-sv]').forEach(b => b.onclick = () =>
+    act(() => rpc('update_user', {p_user_id: b.dataset.sv, p_display_name: $('en').value, p_role: $('er').value, p_active: $('ea').checked}), 'User updated.'));
+  v.querySelectorAll('[data-rs]').forEach(b => b.onclick = () =>
+    act(() => rpc('reset_passcode', {p_user_id: b.dataset.rs, p_new_passcode: $('rp').value}), 'Passcode reset. Existing sessions were signed out.'));
+  v.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    if (armed !== b.dataset.rm) { armed = b.dataset.rm; render(); return; }
+    act(() => rpc('delete_user', {p_user_id: b.dataset.rm}), 'User deleted. Their past matches keep their name.');
+  });
+}
+
+function render() {
+  const v = $('view');
+  if (!me) renderLogin(v); else renderApp(v);
+}
+
+(async () => {
+  me = await whoami();
+  if (me && !can(me, 'edit_users')) { await logout(); me = null; loginErr = 'This page is for super admins only.'; }
+  if (me) await load(); else render();
+})();
+</script>
+</body>
+</html>
