@@ -7,9 +7,9 @@
 - **Risk**: We own brute-force protection, so we have a `login_attempts` lockout, and sessions are stored hashed.
 
 ## D2: Polling vs Supabase Realtime for live games
-- **Decision**: Poll `get_live_games()` every ~5 seconds.
+- **Decision**: Poll `get_live_games()` every 60 seconds (was 5 s; reduced to limit database load), plus on tab focus, after the user's own actions, and via a Refresh now button.
 - **Why**: Realtime requires table-level SELECT policies, which would expose private history and conflict with fully locked tables.
-- **Trade-off**: Up to 5 s latency, which is fine for badminton. Poll only while the tab is visible.
+- **Trade-off**: Up to 60 s latency for other people's changes, acceptable for badminton. Poll only while the tab is visible.
 
 ## D3: Permissions as data
 - **Decision**: `roles`, `permissions`, and `role_permissions(scope)`, with one `can()` function.

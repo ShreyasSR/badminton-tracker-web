@@ -11,12 +11,12 @@
 Anyone opening the GitHub Pages site sees all currently live games, their matches, and standings, refreshed automatically.
 
 **Why P1**: It is the original app's core value and needs no auth.
-**Independent Test**: With one open game in the DB, an anonymous browser shows it and updates within ~5s of a new match.
+**Independent Test**: With one open game in the DB, an anonymous browser shows it and updates within ~1 minute of a new match.
 
 **Acceptance Scenarios**
 1. **Given** a game is open and under 4 hours old, **When** anyone loads the site, **Then** it appears under "Live" with standings.
 2. **Given** a game is closed or older than 4 hours, **When** an anonymous visitor loads the site, **Then** it is not shown.
-3. **Given** a new match is added, **When** 5 seconds pass, **Then** viewers see it without reloading.
+3. **Given** a new match is added, **When** up to 60 seconds pass (or the viewer taps Refresh now / returns to the tab), **Then** viewers see it without reloading.
 
 ### User Story 2 - Admin runs a game (Priority: P1)
 An admin logs in, creates a game, adds participants (existing users), and closes it when done.
@@ -62,6 +62,89 @@ A super admin uses `admin.html`, logs in with username + passcode, and adds, edi
 ### User Story 7 - Super admin operates on everything (Priority: P2)
 Super admin can view, edit, close, and delete any game, including after the 4-hour window.
 
+### User Story 8 - Find and add players by search (Priority: P2)
+When creating or editing a game, the admin searches players by display name or username, picks from results that show both, and sees the selection as removable chips.
+
+**Acceptance Scenarios**
+1. **Given** users "Chenduran (@chenduran)" and "Yeshwanth (@yeshbobba)", **When** I type `bobba` or `yesh`, **Then** Yeshwanth appears with name and @username in different colours.
+2. **Given** a participant already has matches in the game, **When** I edit the game, **Then** their chip has no remove button.
+
+### User Story 9 - Scannable sections with filters (Priority: P2)
+Every screen is organised in bordered sections with headers. Standings, matches and history scroll inside their section. The match list has a filter drawer with two panes: **Player** (singles) and **Pair** (two players who were on the same team). The logged-in user's own player entry and pairs are listed first. The same filter narrows the history.
+
+**Acceptance Scenarios**
+1. **Given** 20 matches, **When** I filter by player Sam, **Then** only matches Sam played are shown, with "Showing n of 20".
+2. **Given** Alex and Sam played doubles together twice, **When** I choose the pair Alex & Sam, **Then** only those two matches are shown (same team, either side).
+3. **Given** I am logged in as Sam, **Then** Sam and every pair containing Sam are at the top of the lists.
+
+### User Story 10 - Scheduled games (Priority: P2)
+A super admin can create a game that starts up to 7 days in the future. Upcoming games show publicly in an "Upcoming" section (read-only). Matches can be added once the game starts, and the 4-hour window runs from the start time.
+
+**Acceptance Scenarios**
+1. **Given** I am super admin, **When** I schedule a game for tomorrow 18:00, **Then** it is listed as Upcoming with `expires_at = starts_at + 4h`.
+2. **Given** a start time more than 7 days ahead or in the past, **Then** it is rejected.
+3. **Given** I am an admin (not super admin), **When** I pass a start time, **Then** it is denied.
+4. **Given** an upcoming game, **When** a player tries to add a match, **Then** it is denied with `not_started`.
+5. **Given** an upcoming game, **When** the owner edits the title or participants or cancels (closes) it, **Then** it works and is versioned.
+
+### User Story 11 - Add a missing player while creating a game (Priority: P2)
+When a search in the player picker finds nobody, an admin can add that person as a new user right there (all fields), and the new user is selected automatically.
+
+**Acceptance Scenarios**
+1. **Given** I search "Priya" and nobody matches, **When** I tap "Add “Priya” as a new user", **Then** a form with username, display name, passcode and role appears, prefilled from my search.
+2. **Given** I submit valid details, **Then** the user is created and appears as a selected chip.
+3. **Given** I am an admin (not super admin), **Then** the role can only be Player.
+4. **Given** the username is taken, **Then** I see the error and keep my other input.
+
+### User Story 12 - Change my own passcode (Priority: P2)
+Any logged-in user can change their own passcode from the Account screen by entering the current passcode and a new one twice.
+
+**Acceptance Scenarios**
+1. **Given** I enter my correct current passcode and a valid new one, **Then** it changes, I stay logged in, and my other sessions are signed out.
+2. **Given** a wrong current passcode, **Then** it is rejected and counts toward the login lockout (5 failures in 10 minutes).
+3. **Given** a new passcode shorter than 6 characters, the same as the current one, or a confirmation that does not match, **Then** it is rejected.
+
+### User Story 13 - 6-digit passcodes (Priority: P1)
+Passcodes are exactly 6 digits. Wherever a passcode is set, a prompt asks the user to pick a unique one and not to reuse anything sensitive.
+
+**Acceptance Scenarios**
+1. **Given** I set or reset a passcode, **When** it is not exactly 6 digits, **Then** it is rejected.
+2. **Given** `000000`, `123456` or `654321`, **Then** it is rejected as too easy to guess.
+3. **Given** the passcode field, **Then** a prompt below it says to choose a unique 6-digit passcode and not to use a date of birth, card PIN, UPI PIN or similar.
+4. **Given** an existing user whose old passcode is not 6 digits, **Then** they can still log in, and must use 6 digits the next time they change it.
+
+### User Story 14 - Time present per player (Priority: P2)
+Admins record when each player was present (several batches allowed). An admin-only view shows, per player, time present, actual matches played, and the fair share of matches for that time, so latecomers and people who stepped away cannot claim extra games.
+
+**Acceptance Scenarios**
+1. **Given** a live game, **When** an admin taps Check in for a player (or Check in all), **Then** a batch starts at the server time.
+2. **Given** a player is checked in, **When** an admin taps Check out, **Then** the batch ends; checking in again starts a new batch.
+3. **Given** I am an admin of the game, **When** I edit times, **Then** I can change start and end of each batch, add batches and remove batches.
+4. **Given** 20 completed matches, a game 2h old, and a player present 1h, **Then** their fair share is 10.0 and the table shows Played, Fair share and the difference.
+5. **Given** I am a player or a visitor, **Then** no attendance data is visible and there is no Check in button.
+
+### User Story 15 - Match states and live counters (Priority: P1)
+A match is Scheduled, Live or Completed. A live match has +/− counters that anyone in the game can use.
+
+**Acceptance Scenarios**
+1. **Given** the add-match form, **When** either score reaches 21, **Then** the state switches to Completed (unless I pick another state).
+2. **Given** a live match, **When** any participant of the game (not only the four players) taps + on a side, **Then** that side's score goes up by 1; − lowers it by 1 (not below 0).
+3. **Given** a side has 21 or more AND leads by at least 2 (e.g. 21–19, 25–23), **Then** "Complete match" is highlighted; at 21–20 or 20–20 it is not highlighted. Tapping Complete always works when the scores differ.
+4. **Given** a live counter is at 50, **Then** + does nothing further; scores can never exceed 50 (counters, add-match and edit-match forms, and the database).
+5. **Given** counters are used, **Then** no per-point sequence is stored and the game version does not change.
+6. **Given** standings, **Then** only Completed matches count.
+
+### User Story 16 - No-shows, checked-in-only selection, visible admins (Priority: P1)
+Players who never check in are marked No-Show. Only checked-in players can be picked for a match. Everyone can see who the game's admins are.
+
+**Acceptance Scenarios**
+1. **Given** a game has ended (closed or its 4 hours are over), **When** a player never had a check-in batch, **Then** they show as No-Show automatically.
+2. **Given** an active game, **When** an admin taps "No-show" for a player with no batches, **Then** the player shows as No-Show; **When** the admin checks them in later, **Then** the No-Show is cleared.
+3. **Given** a player who was present and left (Away), **Then** they cannot be marked No-Show.
+4. **Given** the match form, **Then** only players currently checked in are listed, with a light note "Only checked-in players are shown here. An admin needs to check in the others." until everyone is checked in. When nobody is checked in it says so.
+5. **Given** I edit an existing match, **Then** its current players stay selectable even if they have since checked out.
+6. **Given** any visitor, **Then** the card shows the game's admins (the owner admin, every admin or super admin playing in the game, and the super admins) with a gear-and-wrench icon, and the same icon appears next to an admin's name wherever players are listed.
+
 ### Edge Cases
 - Window expires mid-edit: the write fails with `window_expired`.
 - Deleting a user who has match history: their matches remain, shown by the stored display name (FK `ON DELETE SET NULL` plus `display_name` snapshot).
@@ -73,11 +156,11 @@ Super admin can view, edit, close, and delete any game, including after the 4-ho
 ## Requirements
 
 ### Functional Requirements
-- **FR-001**: Anonymous visitors MUST see live games (open and `now() < expires_at`) read-only, via a polled public function.
+- **FR-001**: Anonymous visitors MUST see live games (open and `starts_at <= now() < expires_at`) and upcoming games (open and `starts_at > now()`) read-only, via a polled public function.
 - **FR-002**: Login MUST use username + passcode; passcodes are bcrypt-hashed (min 6 chars); success returns a session token (30-day expiry, stored hashed).
 - **FR-003**: Usernames MUST be chosen by the super admin at creation, unique case-insensitively, matching `^[A-Za-z0-9_.-]{3,24}$`.
-- **FR-004**: Only `super_admin` MAY create, edit, deactivate, or delete users, and reset passcodes. This is enforced through the `roles` / `permissions` / `role_permissions` tables, with permissions `add_users`, `edit_users`, `delete_users`.
-- **FR-005**: A game MUST have an edit window of 4 hours from creation (`expires_at`). After that, or once closed, it is read-only for everyone except `super_admin`.
+- **FR-004**: `super_admin` MAY create, edit, deactivate, reset passcodes of, and delete any user. `admin` holds `add_users` and `edit_users` but only for users whose role is `player` (see FR-025). Only `super_admin` holds `delete_users`. This is enforced through the `roles` / `permissions` / `role_permissions` tables, with permissions `add_users`, `edit_users`, `delete_users`.
+- **FR-005**: A game MUST have an edit window of 4 hours from its start (`expires_at = starts_at + 4h`; `starts_at` defaults to creation time). After that, or once closed, it is read-only for everyone except `super_admin`.
 - **FR-006**: Admins MAY create games and manage (edit, close, add participants, add or edit matches) only games they created. `super_admin` MAY do so on all games.
 - **FR-007**: Players MAY add and edit matches only in open games where they are a participant. Players MUST NOT delete matches or games. Match deletion is limited to the owning admin (own games) and `super_admin`.
 - **FR-008**: Only `super_admin` MAY delete games (`delete_games`) and users (`delete_users`).
@@ -88,12 +171,32 @@ Super admin can view, edit, close, and delete any game, including after the 4-ho
 - **FR-013**: Standings MUST be computed from matches (wins, played, win %, point difference), using the same ordering as the original tracker.
 - **FR-014**: A seed script MUST create the initial super admin without committing the passcode.
 - **FR-015**: `admin.html` MUST be a separate page, usable only by a logged-in `super_admin`.
+- **FR-016**: Choosing participants (new game, edit game) MUST use a search box matching display name or username. Results show the name and `@username` in different colours; selected players show as chips, removable unless they already have matches.
+- **FR-017**: Form actions MUST sit in a footer: secondary (Cancel) on the left, primary (Save) on the right, right-aligned; on narrow screens they stack full width with the primary on top.
+- **FR-018**: Every screen MUST be organised into bordered sections with a header. Tables and lists longer than their section MUST scroll inside it (sticky table headers).
+- **FR-019**: The match list MUST offer a filter drawer with a Player pane and a Pair pane (pair = two players on the same team), each searchable, with the logged-in user's entries first. An active filter also narrows the history panel.
+- **FR-020**: Only users with `schedule_games` (super admin) MAY create a game with a future `starts_at`, at most 7 days ahead and not in the past. Upcoming games are `status='open' AND starts_at > now()`, are publicly listed read-only, allow title/participant edits and closing by the owner or super admin, and reject match writes with `not_started` (super admin API bypass; the UI hides it).
+- **FR-021**: `list_players` MUST also return `username`.
+- **FR-022**: Live data MUST refresh every 60 seconds while the tab is visible, on returning to the tab, after the user's own actions, and on a "Refresh now" button.
+- **FR-023**: The account entry in the top navigation MUST be a profile icon aligned to the right edge (log-in icon when logged out), not a text pill.
+- **FR-024**: The Account screen MUST present administration entry points as list rows (title, description, chevron), not buttons.
+- **FR-025**: `admin` MAY create users, edit users, deactivate them and reset their passcodes only when the target role is `player` (new role must also be `player`). Admins cannot touch admins or super admins, cannot assign other roles, and cannot delete users. `list_users` and `list_roles` for admins return players only.
+- **FR-027**: Any authenticated user MUST be able to change their own passcode via `change_passcode` (current passcode required, new passcode at least 6 characters and different). On success all of the user's other sessions are revoked and failed-attempt counters cleared. A wrong current passcode is recorded as a failed attempt for the lockout.
+- **FR-028**: Passcodes set through `create_user`, `reset_passcode`, `change_passcode` and the UI MUST be exactly 6 digits and MUST NOT be trivially guessable (one repeated digit, or a straight ascending/descending run such as 123456). Every passcode field in the UI MUST show the prompt: "Use a unique 6-digit passcode. Don't use anything personal or sensitive, such as your date of birth, card PIN or UPI PIN." Login MUST keep accepting existing passcodes of any format.
+- **FR-029**: Presence MUST be stored as batches (`game_presence`: player, start, optional end). Only users with `manage_presence` (owning admin, super admin) MAY check players in/out (server time) or set, add and remove batch times. Players have no check-in. Presence changes are audited with `created_by`/`updated_by`/`updated_at` and do NOT bump `games.version`.
+- **FR-030**: `get_attendance` (manage_presence only) MUST return per player: time present, actual completed matches played, fair share and difference. `elapsed` = `starts_at` to `min(now, closed_at or expires_at)`; present time is clipped to that range (an open batch runs to the end of the range); `fair share = completed matches in the game × present ÷ elapsed`; `diff = played − fair share`. The standings table shows these columns to such users only.
+- **FR-031**: A match has `status` in `scheduled | live | completed`. Completed requires different scores; scheduled/live may be level. Only completed matches count in standings, fair share and win/loss. The add-match form auto-selects Completed when either score is 21 or more.
+- **FR-032**: Live matches MUST offer per-side counters (large +1, small −1, range 0–50) to any participant of the game, the owning admin and the super admin (`score_matches`). Counter changes are atomic, are not versioned, produce no history rows, and store no sequence. The "Complete match" action is highlighted only when a side has at least 21 and leads by at least 2 (no auto-complete). Scores are limited to 0–50 everywhere, enforced by a database check as well as the UI.
+- **FR-033**: A player is **No-Show** when (a) the game has ended (`status='closed'` or `expires_at <= now()`) and the player has no presence batch (automatic, computed on read), or (b) an admin with `manage_presence` marked them while the game is active. Only players with no batches can be marked; checking a player in clears the mark. No-Show is visible to everyone as a tag next to the name in standings and player lists.
+- **FR-034**: The match form MUST list only players currently checked in (open batch). Editing a match also keeps that match's existing players. A light note explains this until every participant is checked in; with nobody checked in it says an admin needs to check players in. This is a UI rule; the database does not reject matches with players who are not checked in, so admins can correct records.
+- **FR-035**: The game payload MUST expose to everyone `players[].here`, `players[].no_show` and `game.admins` (the owner admin first, then every active admin or super admin who is a participant, then the remaining active super admins; names, plus `user_id` only in the full payload). The UI MUST show the admins in the card header with the gear-and-wrench icon and the same icon next to an admin's name wherever players are listed.
+- **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
 See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessions`, `login_attempts`, `games`, `game_players`, `matches`, `match_players`, `game_history`.
 
 ## Success Criteria
-- **SC-001**: An anonymous visitor sees a new match within 10 seconds.
+- **SC-001**: An anonymous visitor sees a new match within 90 seconds (poll interval 60 s).
 - **SC-002**: No direct `select/insert/update/delete` on any table works with the anon key (verified by test script).
 - **SC-003**: Every permission row in the matrix has a passing allow test and a passing deny test.
 - **SC-004**: Restoring the view at any version N reproduces the standings at that time.
@@ -109,6 +212,13 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-19: `game.admins` now includes admins who are participants, not only the owner and super admins. The gear marks an admin role; only the owner (and super admins) manage the game.
+- 2026-12-19: No-show, checked-in-only match selection, visible admins (FR-033..FR-035).
+- 2026-12-19: Complete-match highlight requires 21+ and a 2-point lead; score cap 50.
+- 2026-12-19: Added 6-digit passcodes (FR-028), presence/attendance (FR-029, FR-030), match states and live counters (FR-031, FR-032). Decisions confirmed with the owner: admins only for check-in/out; fair share vs actual; highlight (not auto-complete) at 21. Known limitation: fair share uses all completed matches, so in doubles with many players everyone shows below fair share; compare players against each other.
+- 2026-12-19: Added self-service passcode change (FR-027, User Story 12).
+- 2026-12-19: Poll interval 5 s -> 60 s (FR-022); profile icon nav (FR-023); Account admin rows (FR-024); admin may add/update player users only (FR-025); inline add-user from picker (FR-026).
+- 2026-12-19: Added player search picker (FR-016), form action layout (FR-017), bordered scrollable sections (FR-018), player/pair filters (FR-019), scheduled games up to 7 days ahead (FR-020), username in `list_players` (FR-021). Rescheduling an existing game is out of scope: delete and recreate.
 - 2026-12-19: Initial spec from design discussion.
 - 2026-12-19: Match formats widened from equal-size teams to 1v1, 1v2, 2v1, 2v2.
 - 2026-12-19: Confirmed super admin window bypass; removed `delete_matches` from players.

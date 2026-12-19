@@ -16,7 +16,7 @@ All tables live in `public`, with RLS enabled and **no policies**, and all privi
 | key | text PK | see list below |
 | description | text | |
 
-Permission keys: `add_users`, `edit_users`, `delete_users`, `add_games`, `edit_games`, `close_games`, `delete_games`, `view_games`, `add_matches`, `edit_matches`, `delete_matches`, `view_history`.
+Permission keys: `add_users`, `edit_users`, `delete_users`, `add_games`, `edit_games`, `close_games`, `delete_games`, `schedule_games`, `view_games`, `add_matches`, `edit_matches`, `delete_matches`, `view_history`.
 
 ### role_permissions
 | column | type | notes |
@@ -31,8 +31,10 @@ Check used by every RPC: `can(user, permission, game)` is true if a row exists f
 ### Seed matrix
 | permission | player | admin | super_admin |
 |---|---|---|---|
-| add_users / edit_users / delete_users | – | – | all |
+| add_users / edit_users | – | all, players only (enforced in RPCs) | all |
+| delete_users | – | – | all |
 | add_games | – | all (creates own) | all |
+| schedule_games (future start, max 7 days) | – | – | all |
 | edit_games, close_games | – | own | all |
 | delete_games | – | – | all |
 | view_games (finished games) | participant | own, participant | all |
@@ -76,7 +78,9 @@ Super admin also bypasses the 4-hour window.
 | closed_at | timestamptz null | |
 | version | int not null default 1 | bumped by every mutation |
 
-Live = `status='open' AND now() < expires_at`.
+`starts_at` (timestamptz, default now(), at most 7 days ahead) is when play begins; `expires_at = starts_at + 4h`.
+
+Live = `status='open' AND starts_at <= now() AND now() < expires_at`. Upcoming = `status='open' AND starts_at > now()`.
 
 ### game_players
 `id bigserial PK`, `game_id FK games ON DELETE CASCADE`, `user_id FK users ON DELETE SET NULL` (nullable so deleting a user keeps them on the game's participant list), `display_name text` (snapshot), unique (game_id, user_id).
@@ -86,6 +90,31 @@ Live = `status='open' AND now() < expires_at`.
 
 ### match_players
 `match_id FK matches ON DELETE CASCADE`, `slot smallint` (1–4, PK with match_id), `user_id uuid FK users ON DELETE SET NULL`, `display_name text` (snapshot, so deleted users still render), `team char(1)` check in (`A`,`B`). Validated in RPC: user must be in `game_players`, each team has 1 or 2 players. Allowed formats: 1v1, 1v2, 2v1, 2v2 (team A and B are distinct sides, so 1v2 and 2v1 are different). No player on both teams.
+
+## Match states, live counters and attendance (added 2026-12-19)
+
+### matches (additions)
+`status text` in (`scheduled`,`live`,`completed`), default `completed`. A check forbids level scores when `completed`. Scores are 0–50 (database check; also enforced by the counters and forms). Standings, win/loss, fair share count `completed` only.
+
+### game_presence
+| column | type | notes |
+|---|---|---|
+| id | bigserial PK | |
+| game_id | uuid FK games ON DELETE CASCADE | |
+| user_id | uuid FK users ON DELETE SET NULL | |
+| display_name | text | snapshot |
+| start_at | timestamptz | |
+| end_at | timestamptz null | null = still present |
+| created_by / updated_by | uuid FK users ON DELETE SET NULL | audit |
+| updated_at | timestamptz | audit |
+
+One row per batch; batches of a player do not overlap. Not part of `game_history`.
+
+### game_players (additions)
+`no_show boolean not null default false`, `no_show_by uuid`, `no_show_at timestamptz`. An explicit admin mark; the automatic no-show after the game ends is computed, not stored. Not versioned.
+
+### New permissions
+`score_matches` (player: participant; admin: own, participant; super admin: all). `manage_presence` (admin: own; super admin: all).
 
 ## Version history
 

@@ -39,7 +39,49 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T071 Quickstart checklist run by the owner in a browser (2026-12-19)
 - [ ] T072 Enable GitHub Pages (personal account `ShreyasSR`)
 
+## Phase 8: Improvements (2026-12-19)
+- [x] T080 Migration 11: `games.starts_at`, `schedule_games` permission, `create_game(..., p_starts_at)`, `not_started` check, `is_upcoming`, `list_players` username (+ tests in `db/tests_games.sql`)
+- [x] T081 Player search picker (new game, edit game): name + @username in different colours, removable chips
+- [x] T082 Form footer layout for Save/Cancel on every form (user page and admin page)
+- [x] T083 Bordered sections and scrollable standings/matches/history on every screen
+- [x] T084 Match filter drawer: Player and Pair panes, own entries first; filter also narrows history
+- [x] T085 Scheduled games UI: super admin start-time picker (max 7 days), Upcoming section, upcoming card state
+- [x] T086 Re-run headless end-to-end test and all SQL tests
+
+## Phase 9: Improvements (2026-12-19, round 2)
+- [x] T090 Poll interval 60 s + Refresh now (FR-022)
+- [x] T091 Profile icon in nav, right-aligned (FR-023)
+- [x] T092 Account screen: administration list rows (FR-024)
+- [x] T093 Migration 12: admins get add_users/edit_users limited to players; tests (FR-025)
+- [x] T094 Inline "Add as new user" in the player picker (FR-026) and `admin.html` open to admins (no delete, players only)
+- [x] T095 Re-run SQL suites and headless end-to-end
+
+## Phase 10: Self-service passcode (2026-12-19)
+- [x] T100 Migration 13: `change_passcode` + tests in `db/tests_auth.sql`
+- [x] T101 Account screen: Change passcode section (current, new, confirm)
+
+## Phase 11: Passcodes, attendance, match states (2026-12-19)
+- [x] T110 Migration 14: 6-digit passcode rule (+ tests, prompt text everywhere)
+- [x] T111 Migration 15: match status, live counters (0–50), `score_matches`, standings count completed only, score cap 50 (+ tests)
+- [x] T112 Migration 16: attendance (`game_presence`, check in/out, save, `get_attendance`) (+ tests)
+- [x] T113 UI: passcode prompt and numeric inputs (change passcode, admin page, inline add user)
+- [x] T114 UI: match status selector, auto-select Completed at 21, live counters, Complete match highlighted only at 21+ with a 2-point lead, 50 cap in inputs
+- [x] T115 UI: Attendance section (check in/out, check in all, edit batches) and admin-only standings columns
+- [x] T116 Re-run all SQL suites and headless end-to-end
+
+## Phase 12: No-show, selection, admins (2026-12-19)
+- [x] T120 Migration 17: `no_show` marks, auto no-show, payload flags (`here`, `no_show`, `admins`), `mark_no_show` (+ tests)
+- [x] T121 UI: No-Show status and button in Attendance; tags in standings
+- [x] T122 UI: match form lists checked-in players only, with the light note
+- [x] T123 UI: admins shown with a gear-and-wrench icon (header + next to names)
+- [x] T124 Headless end-to-end for rounds 3 and 4 (passcodes, states, counters, attendance, no-show, selection, admins)
+
 ## Change Log
+- 2026-12-19: Bug fix: form errors (empty team, bad scores, server errors) now show inside the New match / Edit game form above the buttons (previously at the bottom of the card, out of view); specific messages for each team. Verified headlessly.
+- 2026-12-19: Phases 11 and 12 done (migrations 14-17 + UI). SQL suites pass; headless end-to-end scripts for passcodes, states, counters, attendance, no-show, checked-in-only selection and public admins pass; test data removed. Not yet committed or pushed.
+- 2026-12-19: Phase 10 done: `change_passcode` (migration 13) and the Account screen section; SQL auth tests and a headless end-to-end run pass; test data removed. Not yet committed or pushed.
+- 2026-12-19: Phase 9 done (migration 12 + UI): 60 s refresh with Refresh now, profile icon nav, Account admin list row, admins may add/update players only (no delete), inline add-user from the picker. `db/tests_users.sql` extended; headless end-to-end passes; test data removed. Not yet committed or pushed.
+- 2026-12-19: Phase 8 done (migration 11 + UI). New: search picker, form footers, bordered scrollable sections, player/pair filters, scheduled games. Verified with SQL suites and a headless end-to-end run (`e2e2`) against the live project; test users and games removed afterwards. SQL tests made independent of real data. Not yet committed or pushed.
 - 2026-12-19: Pre-publish review: no secrets in tracked files, `.gitignore` covers `*.local.sql`, `.env`, `supabase/.temp`. Added README. Only T072 (GitHub Pages) remains.
 - 2026-12-19: History made easier to find. Matches that were edited show an "edited <time>" marker and a per-match History button (shows just that match's add/edit/delete entries, with "Show whole game"). Game action buttons (Add match, Edit game, History, Close) moved above the standings. Verified headlessly for both admin and player editors.
 - 2026-12-19: Phase 6 done. UI is a single page with tabs, styled from `DESIGN.md` (Spotify, via `npx getdesign@latest add spotify`). Migration 10 adds `get_live_games(p_token)` (full payload for games the caller can view, public form otherwise) and `list_players` (participant picker for admins). Verified end to end with a headless run (jsdom) of the real page against the live project: login errors, create game, anonymous read-only view, add/edit match, tie validation, history diff and version view, stale-version conflict plus retry, close, My games, logout. Test users and games were deleted afterwards.

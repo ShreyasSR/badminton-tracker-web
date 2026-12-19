@@ -18,18 +18,24 @@ const ERRORS = {
   version_conflict: 'Someone else changed this game. Refreshed, please retry.',
   window_expired: 'The 4-hour edit window has ended.',
   game_closed: 'This game is closed.',
+  not_started: 'This game has not started yet.',
   invalid_input: 'Invalid input.'
 };
 const INPUT_FIELDS = {
   username: 'Username must be 3–24 characters: letters, numbers, . _ -',
   display_name: 'Name must be 1–40 characters.',
-  passcode: 'Passcode must be at least 6 characters.',
+  passcode: 'Passcode must be exactly 6 digits.',
+  passcode_weak: 'That passcode is too easy to guess. Avoid repeated digits and runs like 123456.',
   role: 'Pick a valid role.',
   title: 'Title must be 1–60 characters.',
   players: 'Pick at least 2 players.',
   players_in_matches: 'A player who already has matches cannot be removed.',
   teams: 'Each team needs 1 or 2 participants, and nobody can be on both teams.',
-  scores: 'Enter two different scores.',
+  scores: 'Scores must be between 0 and 50, and different for a completed match.',
+  status: 'Pick a valid match state.',
+  match_not_live: 'This match is not live.',
+  batches: 'Check the times: each batch needs an end after its start, batches cannot overlap, and only the last one can be open.',
+  starts_at: 'Pick a start time from now up to 7 days ahead.',
   expected_version: 'Please refresh and try again.'
 };
 
@@ -65,3 +71,6 @@ async function whoami() {
   try { return await rpc('whoami'); } catch (e) { return null; }
 }
 const can = (user, permission, scope) => !!user && user.permissions.some(p => p.permission === permission && (!scope || p.scope === scope));
+
+const PASSCODE_HINT = "Use a unique 6-digit passcode. Don't use anything personal or sensitive, such as your date of birth, card PIN or UPI PIN.";
+const isSixDigits = p => /^[0-9]{6}$/.test(p || '');

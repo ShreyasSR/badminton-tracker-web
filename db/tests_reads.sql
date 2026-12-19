@@ -9,6 +9,9 @@ exception when others then
   return sqlerrm = p_code;
 end $$;
 
+create or replace function pg_temp.titled(p_list jsonb, p_title text) returns jsonb
+language sql as $f$ select e from jsonb_array_elements(p_list) e where e->'game'->>'title' = p_title limit 1 $f$;
+
 do $$
 declare
   ada uuid; adb uuid; p1 uuid; p2 uuid; p5 uuid;
@@ -44,18 +47,19 @@ begin
   update public.games set expires_at = now() - interval '1 minute' where id = old;
 
   -- public live list -------------------------------------------------------
-  r := public.get_live_games();
-  assert jsonb_array_length(r) = 1 and r->0->'game'->>'title' = 'Live', 'only the live game is public';
-  txt := r::text;
+  r := jsonb_build_array(pg_temp.titled(public.get_live_games(), 'Live'));
+  assert r->0 is not null and r->0 <> 'null'::jsonb, 'live game is public';
+  assert pg_temp.titled(public.get_live_games(), 'Closed') is null and pg_temp.titled(public.get_live_games(), 'Expired') is null, 'closed and expired games are not public';
+  txt := public.get_live_games()::text;
   assert position(p1::text in txt) = 0 and position(p2::text in txt) = 0 and position(ada::text in txt) = 0, 'no user ids in public output';
   assert not (r->0->'game' ? 'created_by'), 'no created_by in public output';
   assert r->0->'standings'->0->>'name' is not null and jsonb_array_length(r->0->'matches') = 2, 'public has names, matches, standings';
   assert r->0->'matches'->0->'team_a'->0->>'name' is not null, 'public match has player names';
 
   -- token-aware live list and participant picker -----------------------------
-  r := public.get_live_games(t_1);
+  r := jsonb_build_array(pg_temp.titled(public.get_live_games(t_1), 'Live'));
   assert r->0->'players'->0 ? 'user_id', 'participant gets full live payload';
-  r := public.get_live_games(t_5);
+  r := jsonb_build_array(pg_temp.titled(public.get_live_games(t_5), 'Live'));
   assert not (r->0->'players'->0 ? 'user_id'), 'non-participant gets public live payload';
   assert pg_temp.fails('select public.get_live_games(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'bad token rejected';
   assert jsonb_array_length(public.list_players(t_a)) >= 6, 'admin can list players';
@@ -66,7 +70,7 @@ begin
   assert jsonb_array_length(public.my_games(t_5)) = 0, 'non-participant sees none';
   assert jsonb_array_length(public.my_games(t_b)) = 0, 'other admin sees none';
   assert jsonb_array_length(public.my_games(t_a)) = 3, 'owner admin sees own';
-  assert jsonb_array_length(public.my_games(t_sa)) = 3, 'super admin sees all';
+  assert jsonb_array_length(public.my_games(t_sa)) >= 3, 'super admin sees all (including other users'' games)';
   assert pg_temp.fails('select public.my_games(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'my_games needs login';
 
   -- get_game -------------------------------------------------------------------

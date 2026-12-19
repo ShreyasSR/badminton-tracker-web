@@ -12,7 +12,7 @@
 - [ ] Super admin logs in on `admin.html` and creates an admin and two players with chosen usernames.
 - [ ] Duplicate username (different case) is rejected.
 - [ ] Admin logs in, creates a game with players, and it appears on the public page without login.
-- [ ] A player adds a 2v2 match, and the public page updates within ~5 s.
+- [ ] A player adds a 2v2 match, and the public page updates within ~1 minute (or after tapping Refresh now).
 - [ ] 1v2 and 2v1 matches are accepted; 3 on a side, an empty side, or the same player on both sides is rejected.
 - [ ] A player not in the game cannot add a match.
 - [ ] Editing a score creates a new version, and History shows before → after and the actor.
@@ -24,3 +24,9 @@
 - [ ] Only super admin can delete a game or user.
 - [ ] Deleting a user keeps their matches, shown by name.
 - [ ] 5 wrong passcodes lock the username for 10 minutes.
+- [ ] Passcode fields are numeric, max 6 digits, and show the "unique 6-digit passcode" prompt; `123456` and `000000` are refused.
+- [ ] Match form: default state Live; typing 21 switches to Completed; scores cap at 50.
+- [ ] Live match: + / − work for a participant who is not in the match; no history rows appear for counter taps; Complete match highlights only at 21+ with a 2-point lead.
+- [ ] Attendance (admin only): Check in / Check out / Check in all / Edit times / No-show / Undo; the match form lists only checked-in players with the light note until everyone is in.
+- [ ] Never-checked-in players show No-show automatically after the game ends.
+- [ ] Visitors see the game's admins with the gear icon.

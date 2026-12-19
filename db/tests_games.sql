@@ -13,7 +13,7 @@ do $$
 declare
   sa uuid; ada uuid; adb uuid; p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid;
   t_sa text; t_a text; t_b text; t_1 text; t_5 text;
-  g jsonb; gid uuid; mid uuid; v int; n int; s jsonb;
+  g jsonb; gid uuid; mid uuid; v int; n int; s jsonb; ts timestamptz; r_live jsonb; r jsonb; ts_n int;
   hp text := extensions.crypt('passcode1', extensions.gen_salt('bf'));
 begin
   insert into public.users (username, display_name, passcode_hash, role) values
@@ -136,6 +136,224 @@ begin
   assert not exists (select 1 from public.games where id = gid), 'game deleted';
   assert not exists (select 1 from public.game_history where game_id = gid), 'history cascaded with game';
   assert not exists (select 1 from public.matches where game_id = gid), 'matches cascaded';
+
+  -- (p2 was deleted above, so this block uses p3/p4/p5)
+  -- scheduled games -----------------------------------------------------------
+  ts := now() + interval '2 days';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_a, 'Future', array[p1,p3]::uuid[], ts), 'forbidden'), 'admin cannot schedule';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_1, 'Future', array[p1,p3]::uuid[], ts), 'forbidden'), 'player cannot schedule';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_sa, 'Future', array[p1,p3]::uuid[], now() + interval '8 days'), 'invalid_input'), 'more than 7 days ahead rejected';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_sa, 'Future', array[p1,p3]::uuid[], now() - interval '1 hour'), 'invalid_input'), 'past start rejected';
+  g := public.create_game(t_sa, 'Future', array[p1,p3,p4]::uuid[], now() + interval '7 days' - interval '1 minute');
+  assert (g->'game'->>'is_upcoming')::boolean and not (g->'game'->>'is_live')::boolean, '7 days ahead is accepted and upcoming';
+  g := public.create_game(t_sa, 'Future', array[p1,p3,p4]::uuid[], ts);
+  gid := (g->'game'->>'id')::uuid;
+  assert (g->'game'->>'is_upcoming')::boolean and not (g->'game'->>'is_live')::boolean, 'future game is upcoming, not live';
+  assert (g->'game'->>'expires_at')::timestamptz - (g->'game'->>'starts_at')::timestamptz = interval '4 hours', 'window runs from the start';
+  assert (g->'game'->>'starts_at')::timestamptz between ts - interval '1 second' and ts + interval '1 second', 'start time stored';
+  r_live := public.get_live_games();
+  assert exists (select 1 from jsonb_array_elements(r_live) e where e->'game'->>'id' = gid::text and (e->'game'->>'is_upcoming')::boolean), 'upcoming game is listed publicly';
+  assert not exists (select 1 from jsonb_array_elements(r_live) e where e->'game'->>'id' = gid::text and (e->'game' ? 'created_by')), 'public upcoming has no created_by';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,1)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[]), 'not_started'), 'players cannot add matches before start';
+  g := public.update_game(t_sa, gid, 'Future (renamed)', 1);
+  g := public.set_game_players(t_sa, gid, array[p1,p3,p4,p5]::uuid[], 2);
+  assert (g->'game'->>'version')::int = 3 and jsonb_array_length(g->'players') = 4, 'owner edits an upcoming game';
+  g := public.close_game(t_sa, gid, 3);
+  assert g->'game'->>'status' = 'closed' and not (g->'game'->>'is_upcoming')::boolean, 'upcoming game can be cancelled (closed)';
+  g := public.create_game(t_sa, 'Starting', array[p1,p3]::uuid[], now() + interval '1 hour');
+  gid := (g->'game'->>'id')::uuid;
+  update public.games set starts_at = now() - interval '1 minute', expires_at = now() + interval '4 hours' where id = gid;
+  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 21, 5, 1);
+  assert (g->'game'->>'is_live')::boolean and (g->'game'->>'version')::int = 2, 'matches accepted once the game has started';
+  assert (select snapshot->'game'->>'starts_at' from public.game_history where game_id = gid and version = 1) is not null, 'history snapshot records starts_at';
+  assert (public.list_players(t_a)->0 ? 'username'), 'list_players returns usernames';
+
+  -- match states, live counters, 50 cap ----------------------------------------------
+  g := public.create_game(t_a, 'States', array[p1,p3,p4,p5]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,21,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'completed'), 'invalid_input'), 'completed needs different scores';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,51,3,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'completed'), 'invalid_input'), 'score above 50 rejected';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,3,51,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'live'), 'invalid_input'), 'score above 50 rejected for live too';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,-1,3,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'live'), 'invalid_input'), 'negative score rejected';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,1,2,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'bogus'), 'invalid_input'), 'unknown status rejected';
+  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 50, 48, 1, 'completed');
+  assert (g->'matches'->0->>'status') = 'completed', '50-48 completed is allowed (cap is inclusive)';
+  g := public.add_match(t_1, gid, array[p1,p4]::uuid[], array[p3,p5]::uuid[], 7, 7, 2, 'live');
+  select (g->'matches'->1->>'id')::uuid into mid;
+  assert (g->'matches'->1->>'status') = 'live' and (g->'matches'->1->>'score_a')::int = 7, 'live match may be level';
+  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p4]::uuid[], 9, 9, 3, 'scheduled');
+  assert (g->'matches'->2->>'score_a')::int = 0 and (g->'matches'->2->>'score_b')::int = 0, 'scheduled stores 0-0';
+  assert (select (e->>'played')::int from jsonb_array_elements(g->'standings') e where e->>'name' = 'P1') = 1, 'only completed matches count in standings';
+  assert (select (e->>'played')::int from jsonb_array_elements(g->'standings') e where e->>'name' = 'P4') = 0, 'live/scheduled matches do not count';
+  v := (g->'game'->>'version')::int;
+  select count(*) into n from public.game_history where game_id = gid;
+
+  -- counters: anyone in the game (even if not in the match) may adjust; outsiders may not
+  r := public.adjust_score(t_1, mid, 'a', 1);
+  assert (r->>'score_a')::int = 8 and (r->>'score_b')::int = 7, 'participant increments side A';
+  r := public.adjust_score(t_5, mid, 'b', 1);
+  assert (r->>'score_b')::int = 8, 'a participant who is IN the match also works';
+  r := public.adjust_score(t_a, mid, 'b', -1);
+  assert (r->>'score_b')::int = 7, 'owner admin decrements';
+  r := public.adjust_score(t_sa, mid, 'a', 1);
+  assert (r->>'score_a')::int = 9, 'super admin can adjust';
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_b, mid, 'a'), 'forbidden'), 'other admin (not in game) cannot adjust';
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,2)', t_1, mid, 'a'), 'invalid_input'), 'delta must be +/-1';
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'c'), 'invalid_input'), 'side must be a or b';
+  update public.matches set score_a = 50 where id = mid;
+  r := public.adjust_score(t_1, mid, 'a', 1);
+  assert (r->>'score_a')::int = 50, 'counter stops at 50';
+  update public.matches set score_b = 0 where id = mid;
+  r := public.adjust_score(t_1, mid, 'b', -1);
+  assert (r->>'score_b')::int = 0, 'counter stops at 0';
+  assert (select (g2->'game'->>'version')::int from (select public.get_game(gid, t_1) g2) x) = v, 'counters do not bump the game version';
+  select count(*) into ts_n from public.game_history where game_id = gid;
+  assert ts_n = n, 'counters write no history rows';
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, (g->'matches'->0->>'id')::uuid, 'a'), 'invalid_input'), 'completed match has no counters';
+  update public.matches set score_a = 21, score_b = 19 where id = mid;
+
+  -- status changes are versioned and recorded
+  assert pg_temp.fails(format('select public.set_match_status(%L,%L,%L,%s)', t_1, mid, 'bogus', v), 'invalid_input'), 'unknown status';
+  g := public.set_match_status(t_1, mid, 'completed', v);
+  assert (g->'game'->>'version')::int = v + 1, 'completing bumps the version';
+  assert (select action from public.game_history where game_id = gid and version = v + 1) = 'match_edited', 'completion recorded';
+  assert (select changes->'before'->>'status' from public.game_history where game_id = gid and version = v + 1) = 'live'
+     and (select changes->'after'->>'status' from public.game_history where game_id = gid and version = v + 1) = 'completed', 'before/after status recorded';
+  assert (select (e->>'played')::int from jsonb_array_elements(g->'standings') e where e->>'name' = 'P5') = 1, 'completed match now counts';
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'a'), 'invalid_input'), 'no counters once completed';
+  g := public.set_match_status(t_1, mid, 'live', v + 1);
+  update public.matches set score_a = 12, score_b = 12 where id = mid;
+  assert pg_temp.fails(format('select public.set_match_status(%L,%L,%L,%s)', t_1, mid, 'completed', v + 2), 'invalid_input'), 'cannot complete a level match';
+  g := public.close_game(t_a, gid, v + 2);
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'a'), 'game_closed'), 'counters stop when the game is closed';
+
+  -- attendance ----------------------------------------------------------------------
+  g := public.create_game(t_a, 'Attendance', array[p1,p3,p4,p5]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  update public.games set starts_at = now() - interval '2 hours', expires_at = now() + interval '2 hours' where id = gid;
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_1, gid, array[p1]::uuid[]), 'forbidden'), 'players have no check-in';
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_b, gid, array[p1]::uuid[]), 'forbidden'), 'other admin cannot check in';
+  assert pg_temp.fails(format('select public.get_attendance(%L,%L)', t_1, gid), 'forbidden'), 'players cannot see attendance';
+  assert pg_temp.fails(format('select public.get_attendance(%L,%L)', t_b, gid), 'forbidden'), 'other admin cannot see attendance';
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_1, gid, p1, '[]'), 'forbidden'), 'players cannot set times';
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, gid, array[gen_random_uuid()]::uuid[]), 'invalid_input'), 'unknown player rejected';
+  v := (public.get_game(gid, t_a)->'game'->>'version')::int;
+  r := public.check_in(t_a, gid, array[p1,p3]::uuid[]);
+  assert (select (e->>'checked_in')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P1'), 'P1 checked in';
+  assert not (select (e->>'checked_in')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'P4 not checked in';
+  r := public.check_in(t_a, gid, array[p1]::uuid[]);
+  assert (select count(*) from public.game_presence where game_id = gid and user_id = p1) = 1, 'checking in twice keeps one open batch';
+  r := public.check_out(t_a, gid, array[p1]::uuid[]);
+  assert not (select (e->>'checked_in')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P1'), 'P1 checked out';
+  r := public.check_in(t_a, gid, array[p1]::uuid[]);
+  assert (select count(*) from public.game_presence where game_id = gid and user_id = p1) = 2, 'checking in again starts a second batch';
+  assert (public.get_game(gid, t_a)->'game'->>'version')::int = v, 'attendance does not bump the game version';
+  assert (select count(*) from public.game_history where game_id = gid) = 1, 'attendance writes no game history';
+
+  -- deterministic numbers: game is exactly 2h old (now() is fixed inside a transaction)
+  delete from public.game_presence where game_id = gid;
+  insert into public.game_presence (game_id, user_id, display_name, start_at, end_at) values
+    (gid, p1, 'P1', now() - interval '2 hours', null),                                            -- whole game
+    (gid, p3, 'P3', now() - interval '1 hour', null),                                             -- last hour
+    (gid, p4, 'P4', now() - interval '2 hours', now() - interval '90 minutes'),                   -- 30 min
+    (gid, p4, 'P4', now() - interval '1 hour', now() - interval '30 minutes'),                    -- + 30 min = 1h in two batches
+    (gid, p5, 'P5', now() - interval '3 hours', now() - interval '2 hours 30 minutes');           -- before the game starts: clipped to 0
+  g := public.get_game(gid, t_a);
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p3]::uuid[], 21, 10, 1);
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p4]::uuid[], 21, 12, 2);
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p5]::uuid[], 21, 8, 3);
+  g := public.add_match(t_a, gid, array[p3]::uuid[], array[p4]::uuid[], 21, 18, 4);
+  g := public.add_match(t_a, gid, array[p3]::uuid[], array[p4]::uuid[], 11, 4, 5, 'live');   -- live match must not count
+  r := public.get_attendance(t_a, gid);
+  assert (r->>'elapsed_seconds')::int = 7200 and (r->>'total_matches')::int = 4, 'elapsed 2h and 4 completed matches (live excluded)';
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') = 7200, 'P1 present 2h';
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P3') = 3600, 'P3 present 1h';
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P4') = 3600, 'P4 present 1h over two batches';
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P5') = 0, 'time before the game starts is clipped';
+  assert (select (e->>'fair_share')::numeric from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') = 4.00, 'P1 fair share 4 x 2h/2h = 4.00';
+  assert (select (e->>'fair_share')::numeric from jsonb_array_elements(r->'players') e where e->>'name' = 'P3') = 2.00, 'P3 fair share 4 x 1h/2h = 2.00';
+  assert (select (e->>'fair_share')::numeric from jsonb_array_elements(r->'players') e where e->>'name' = 'P5') = 0.00, 'P5 fair share 0';
+  assert (select (e->>'played')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') = 3, 'P1 played 3';
+  assert (select (e->>'diff')::numeric from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') = -1.00, 'P1 diff 3 - 4 = -1';
+  assert (select (e->>'diff')::numeric from jsonb_array_elements(r->'players') e where e->>'name' = 'P5') = 1.00, 'P5 played 1 with no time present: +1';
+  assert (select jsonb_array_length(e->'batches') from jsonb_array_elements(r->'players') e where e->>'name' = 'P4') = 2, 'P4 has two batches';
+
+  -- save_presence validation and replacement
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_a, gid, p4, jsonb_build_array(jsonb_build_object('start', now() - interval '90 minutes', 'end', now() - interval '30 minutes'), jsonb_build_object('start', now() - interval '45 minutes', 'end', now() - interval '10 minutes'))), 'invalid_input'), 'overlapping batches rejected';
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_a, gid, p4, jsonb_build_array(jsonb_build_object('start', now() - interval '30 minutes', 'end', now() - interval '40 minutes'))), 'invalid_input'), 'end before start rejected';
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_a, gid, p4, jsonb_build_array(jsonb_build_object('start', now() + interval '2 hours', 'end', null))), 'invalid_input'), 'future start rejected';
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_a, gid, p4, jsonb_build_array(jsonb_build_object('start', now() - interval '90 minutes', 'end', null), jsonb_build_object('start', now() - interval '30 minutes', 'end', null))), 'invalid_input'), 'only the last batch may be open';
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_a, gid, p4, '{"a":1}'::jsonb), 'invalid_input'), 'batches must be an array';
+  assert pg_temp.fails(format('select public.save_presence(%L,%L,%L,%L)', t_a, gid, p4, jsonb_build_array(jsonb_build_object('start', 'not a date'))), 'invalid_input'), 'bad timestamp rejected';
+  r := public.save_presence(t_a, gid, p4, jsonb_build_array(
+        jsonb_build_object('start', now() - interval '110 minutes', 'end', now() - interval '80 minutes'),
+        jsonb_build_object('start', now() - interval '20 minutes', 'end', null)));
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P4') = 1800 + 1200, 'edited batches recalculated (30 min + 20 min)';
+  assert (select (e->>'checked_in')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'open last batch means checked in';
+  r := public.save_presence(t_a, gid, p4, '[]'::jsonb);
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P4') = 0, 'all batches can be removed';
+
+  -- upcoming / closed games
+  g := public.create_game(t_a, 'Soon', array[p1,p3]::uuid[]);
+  update public.games set starts_at = now() + interval '1 day', expires_at = now() + interval '1 day 4 hours' where id = (g->'game'->>'id')::uuid;
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, (g->'game'->>'id')::uuid, array[p1]::uuid[]), 'not_started'), 'owner cannot check in before the game starts';
+  perform public.close_game(t_a, gid, (public.get_game(gid, t_a)->'game'->>'version')::int);
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'game_closed'), 'owner cannot check in after close';
+  r := public.check_in(t_sa, gid, array[p5]::uuid[]);
+  assert r is not null, 'super admin can still fix attendance after close';
+  assert not has_table_privilege('anon', 'public.game_presence', 'select'), 'anon cannot read the presence table';
+  perform public.delete_game(t_sa, gid);
+  assert not exists (select 1 from public.game_presence where game_id = gid), 'presence is removed with the game';
+
+  -- no-show, presence flags, admins in the payload --------------------------------------
+  g := public.create_game(t_a, 'NoShow', array[p1,p3,p4,p5]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  assert (select count(*) from jsonb_array_elements(g->'players') e where (e->>'here')::boolean) = 0, 'nobody is here at first';
+  assert g->'game'->'admins'->0->>'name' = 'Ada' and (g->'game'->'admins'->0->>'owner')::boolean, 'owner admin listed first';
+  assert exists (select 1 from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Root'), 'super admins are listed as admins';
+  assert (select count(*) from jsonb_array_elements(public.get_live_games()) e,
+                 jsonb_array_elements(e->'game'->'admins') a where e->'game'->>'id' = gid::text and a ? 'user_id') = 0, 'public admins carry no user ids';
+  assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_1, gid, array[p4]::uuid[]), 'forbidden'), 'players cannot mark no-show';
+  assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_b, gid, array[p4]::uuid[]), 'forbidden'), 'other admin cannot mark no-show';
+  r := public.check_in(t_a, gid, array[p1,p3]::uuid[]);
+  g := public.get_game(gid, t_1);
+  assert (select (e->>'here')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'P1 shows as here in the payload';
+  assert not (select (e->>'here')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P4'), 'P4 is not here';
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P4'), 'P4 is not a no-show while the game is active';
+  r := public.mark_no_show(t_a, gid, array[p4]::uuid[]);
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'P4 marked no-show';
+  assert not (select (e->>'no_show_auto')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'explicit mark is not auto';
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_live_games()->0->'players') e where e->>'name' = 'P4') is not null, 'no_show is in the public payload';
+  assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'invalid_input'), 'a player who was present cannot be marked no-show';
+  r := public.check_out(t_a, gid, array[p1]::uuid[]);
+  assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'invalid_input'), 'an Away player cannot be marked no-show';
+  r := public.mark_no_show(t_a, gid, array[p4]::uuid[], false);
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'no-show can be undone';
+  r := public.mark_no_show(t_a, gid, array[p4]::uuid[]);
+  r := public.check_in(t_a, gid, array[p4]::uuid[]);
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'checking in clears the mark';
+  assert (select (e->>'checked_in')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'and the player is checked in';
+  -- auto no-show once the game has ended: P5 never checked in
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_game(gid, t_a)->'players') e where e->>'name' = 'P5'), 'P5 is not a no-show yet';
+  perform public.close_game(t_a, gid, (public.get_game(gid, t_a)->'game'->>'version')::int);
+  g := public.get_game(gid, t_a);
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P5'), 'P5 is a No-Show automatically after the game ends';
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'players who checked in are not no-shows';
+  assert (select (e->>'no_show_auto')::boolean from jsonb_array_elements(public.get_attendance(t_a, gid)->'players') e where e->>'name' = 'P5'), 'attendance flags it as automatic';
+  assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p5]::uuid[]), 'game_closed'), 'no manual marking after the game has ended';
+  update public.games set status = 'open', closed_at = null, expires_at = now() - interval '1 minute' where id = gid;
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_game(gid, t_sa)->'players') e where e->>'name' = 'P5'), 'also auto no-show when the 4 hours simply run out';
+
+  -- game admins include admins who play in the game --------------------------------------
+  g := public.create_game(t_a, 'AdminsA', array[p1,p3,adb]::uuid[]);
+  assert exists (select 1 from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Adb' and not (e->>'owner')::boolean), 'an admin who plays is listed as an admin';
+  assert g->'game'->'admins'->0->>'name' = 'Ada' and (g->'game'->'admins'->0->>'owner')::boolean, 'the owner is still first';
+  assert not exists (select 1 from jsonb_array_elements(g->'game'->'admins') e where e->>'name' in ('P1', 'P3')), 'plain players are not listed';
+  assert (select count(*) from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Adb') = 1, 'no duplicates';
+  g := public.create_game(t_a, 'AdminsB', array[p1,p3]::uuid[]);
+  assert not exists (select 1 from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Adb'), 'an admin who is not in the game is not listed';
+  g := public.create_game(t_sa, 'AdminsC', array[p1,p3]::uuid[]);
+  assert (select count(*) from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Root') = 1, 'a super admin owner appears once';
 
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges
