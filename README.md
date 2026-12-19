@@ -17,3 +17,16 @@ The Supabase URL and publishable key in `assets/app.js` are public by design. Ne
 
 ## Deploy
 GitHub repo → Settings → Pages → Deploy from branch → `main` / root.
+
+## Allowed origins
+The API gate (`app_pre_request`) accepts browser calls only from the origins in `app_config.allowed_origins` (GitHub Pages, `http://localhost:8000`, `http://127.0.0.1:8000`). To add one (for example a LAN address when testing on a phone):
+```sql
+update app_config set value = value || '"http://192.168.1.20:8000"' where key = 'allowed_origins';
+```
+To turn the gate off: `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`. It is a deterrent against other websites, not a security boundary (see `specs/001-badminton-tracker/research.md`, D8).
+
+## Deploying changes
+`index.html` and `admin.html` load `assets/style.css?v=…` and `assets/app.js?v=…`. Bump the version before every push so phones do not keep a stale cached copy:
+```bash
+sed -i '' "s/?v=[0-9]*/?v=$(date +%Y%m%d%H%M)/g" index.html admin.html
+```

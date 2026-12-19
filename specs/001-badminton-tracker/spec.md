@@ -190,6 +190,10 @@ Players who never check in are marked No-Show. Only checked-in players can be pi
 - **FR-033**: A player is **No-Show** when (a) the game has ended (`status='closed'` or `expires_at <= now()`) and the player has no presence batch (automatic, computed on read), or (b) an admin with `manage_presence` marked them while the game is active. Only players with no batches can be marked; checking a player in clears the mark. No-Show is visible to everyone as a tag next to the name in standings and player lists.
 - **FR-034**: The match form MUST list only players currently checked in (open batch). Editing a match also keeps that match's existing players. A light note explains this until every participant is checked in; with nobody checked in it says an admin needs to check players in. This is a UI rule; the database does not reject matches with players who are not checked in, so admins can correct records.
 - **FR-035**: The game payload MUST expose to everyone `players[].here`, `players[].no_show` and `game.admins` (the owner admin first, then every active admin or super admin who is a participant, then the remaining active super admins; names, plus `user_id` only in the full payload). The UI MUST show the admins in the card header with the gear-and-wrench icon and the same icon next to an admin's name wherever players are listed.
+- **FR-036**: Every request to the Supabase API MUST pass an origin gate (`db_pre_request` function `app_pre_request`): browser requests whose `Origin` header is missing or not in `app_config.allowed_origins` (default `https://shreyassr.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000`) are rejected with HTTP 403 `origin_not_allowed`. Direct SQL (dashboard, CLI, tests) carries no request headers and is not affected. This is a deterrent against other websites using the public key; it is NOT a security boundary, because non-browser clients can send any Origin. Access control remains RLS lockdown plus role checks inside the functions.
+- **FR-037**: Player names shown as selectable or listed items (upcoming players, match team selection, selected participants) MUST be laid out as cards, two per row at every width; long names are truncated with an ellipsis and a tap on a (non-action) card expands it to show the full name. Team-selection cards keep their tap action and show the full name in the Team A / Team B boxes and as a tooltip.
+- **FR-038**: Each deploy MUST force browsers to fetch fresh `style.css` and `app.js` (version query string on the asset links), so a phone never combines new HTML with a cached old stylesheet.
+- **FR-039**: The Users list on `admin.html` MUST have a search box matching display name, username and role (case-insensitive, partial), with the header showing "n of total" while filtering; empty message lines (errors, confirmations) MUST take no space when blank.
 - **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
@@ -212,6 +216,10 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-19: Users search box on admin.html and no reserved space for blank message lines (FR-039).
+- 2026-12-19: Names as two-per-row truncating cards (FR-037); cache-busting asset versions after Android showed a stale stylesheet (FR-038); admins line keeps each gear with its name.
+- 2026-12-19: Origin gate for API requests (FR-036). IP restriction deliberately not added: players connect from arbitrary IPs and Supabase offers no IP allowlist for the web API.
+- 2026-12-19: User edit and passcode reset on `admin.html` use a modal card that names the user being edited (FR-024 scope: admin UX).
 - 2026-12-19: `game.admins` now includes admins who are participants, not only the owner and super admins. The gear marks an admin role; only the owner (and super admins) manage the game.
 - 2026-12-19: No-show, checked-in-only match selection, visible admins (FR-033..FR-035).
 - 2026-12-19: Complete-match highlight requires 21+ and a 2-point lead; score cap 50.

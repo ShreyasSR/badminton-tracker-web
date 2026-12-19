@@ -323,7 +323,7 @@ begin
   r := public.mark_no_show(t_a, gid, array[p4]::uuid[]);
   assert (select (e->>'no_show')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'P4 marked no-show';
   assert not (select (e->>'no_show_auto')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P4'), 'explicit mark is not auto';
-  assert (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_live_games()->0->'players') e where e->>'name' = 'P4') is not null, 'no_show is in the public payload';
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements((select x from jsonb_array_elements(public.get_live_games()) x where x->'game'->>'id' = gid::text)->'players') e where e->>'name' = 'P4') is not null, 'no_show is in the public payload';
   assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'invalid_input'), 'a player who was present cannot be marked no-show';
   r := public.check_out(t_a, gid, array[p1]::uuid[]);
   assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'invalid_input'), 'an Away player cannot be marked no-show';
@@ -357,8 +357,8 @@ begin
 
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges
-          where routine_schema = 'public' and routine_name like 'app\_%' and grantee in ('anon', 'authenticated', 'PUBLIC')) = 0,
-         'no app_* helper is executable by API roles';
+          where routine_schema = 'public' and routine_name like 'app\_%' and routine_name <> 'app_pre_request' and grantee in ('anon', 'authenticated', 'PUBLIC')) = 0,
+         'no app_* helper is executable by API roles (except the origin gate, which PostgREST must call)';
 
   raise exception 'TESTS_PASSED';
 end $$;

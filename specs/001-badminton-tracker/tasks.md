@@ -76,7 +76,20 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T123 UI: admins shown with a gear-and-wrench icon (header + next to names)
 - [x] T124 Headless end-to-end for rounds 3 and 4 (passcodes, states, counters, attendance, no-show, selection, admins)
 
+## Phase 13: Origin gate (2026-12-19)
+- [x] T130 Migration 19: `app_config`, `app_pre_request`, enable via `pgrst.db_pre_request` (+ `db/tests_origin.sql`)
+- [x] T131 Verify with curl (allowed, other, missing origin) and re-run headless end-to-end with an Origin header
+
+## Phase 14: Mobile polish (2026-12-19)
+- [x] T140 Two-per-row name cards with truncation and tap-to-expand (upcoming players, match selection, picker chips)
+- [x] T141 Asset version query string; README note on bumping it
+- [x] T142 Admins line: gear stays with the name when wrapping
+
 ## Change Log
+- 2026-12-19: Admin Users card: removed the gap (blank err/ok lines), added search (name, username, role). Headless test passes. Not yet committed.
+- 2026-12-19: Phase 14 done: name cards (2 per row, ellipsis, tap to expand), asset version tags, admins line wraps with the gear attached. Headless tests pass. Not yet committed.
+- 2026-12-19: Origin gate live (migration 19 + `db/enable_origin_gate.sql`): other origins and requests without an Origin get HTTP 403; GitHub Pages and localhost:8000 work. Headless tests now send the Pages origin. Not yet committed.
+- 2026-12-19: `admin.html`: Edit and Passcode now open a pop-up card headed with the user's name, @username and role badge (Esc / backdrop / Cancel close it); the user list stays intact with the edited row highlighted. Verified headlessly. Not yet committed.
 - 2026-12-19: Bug fix: form errors (empty team, bad scores, server errors) now show inside the New match / Edit game form above the buttons (previously at the bottom of the card, out of view); specific messages for each team. Verified headlessly.
 - 2026-12-19: Phases 11 and 12 done (migrations 14-17 + UI). SQL suites pass; headless end-to-end scripts for passcodes, states, counters, attendance, no-show, checked-in-only selection and public admins pass; test data removed. Not yet committed or pushed.
 - 2026-12-19: Phase 10 done: `change_passcode` (migration 13) and the Account screen section; SQL auth tests and a headless end-to-end run pass; test data removed. Not yet committed or pushed.

@@ -229,3 +229,36 @@ td.adm,th.adm{background:rgba(255,255,255,.03)}
 .admins{margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 0}
 .st.ns{background:rgba(243,114,127,.18);color:var(--bad)}
 .chip .gear{vertical-align:-3px}
+
+/* ---------- Modal card (admin page) ---------- */
+.modal-backdrop{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px;animation:fadein .15s ease-out}
+.modal{width:min(480px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);border:1px solid var(--bd);border-radius:12px;box-shadow:var(--shadow-2);animation:rise .18s ease-out}
+.modal-head{display:flex;align-items:flex-start;gap:12px;padding:16px;background:var(--surface2);border-bottom:1px solid var(--bd);border-radius:12px 12px 0 0}
+.modal-head h3{margin:0}
+.modal-body{padding:16px}
+.avatar-lg{flex:none;width:44px;height:44px;border-radius:50%;background:var(--surface3);color:var(--ink);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px}
+.urow.sel{background:var(--surface2);border-radius:8px;box-shadow:inset 3px 0 0 var(--ink);padding-left:12px}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+
+/* ---------- Name cards: two per row, truncate, tap to expand ---------- */
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pcard{min-width:0;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;background:var(--surface2);box-shadow:inset 0 0 0 1px var(--bd);cursor:pointer;transition:background .12s}
+.pcard:hover{background:var(--surface3)}
+.pcard .pt{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.pcard .rn,.pcard .ru,.pgrid .chip .nm{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard.open{align-items:flex-start}
+.pcard.open .rn,.pcard.open .ru{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.pcard .gear{margin:0}
+.pcard .you{flex:none}
+.pcard .x{flex:none;border:0;background:var(--surface3);color:var(--ink);width:26px;height:26px;border-radius:50%;cursor:pointer;font-size:15px;line-height:1;padding:0}
+.pcard .x:hover{background:var(--bad);color:#000}
+.pcard .lock{flex:none}
+.pgrid .chip{min-width:0;display:flex;align-items:center;gap:6px;border-radius:12px;padding:10px 12px;text-align:left;font-weight:700}
+.pgrid.sel{margin-top:12px}
+.admins{gap:4px 14px}
+.adm-i{display:inline-flex;align-items:center;white-space:nowrap}
+.admins .gear{margin-right:4px}
+
+/* Empty message lines take no space */
+.err:empty,.ok:empty{display:none}

@@ -27,5 +27,11 @@
 - **Decision**: `expires_at` stored on the game and compared with `now()` in each RPC. No cron or scheduled closing.
 - **Why**: Fewer moving parts, and it works on the free tier even when the project is idle.
 
+## D8: Origin allowlist
+- **Decision**: A `db_pre_request` gate that rejects browser requests whose `Origin` is not on `app_config.allowed_origins`.
+- **Why**: Supabase has no allowed-origins or IP setting for its web API (CORS answers `*`, any origin is accepted; verified). A pre-request function is the supported hook.
+- **Limits**: Non-browser clients can fake or omit headers (omitted is rejected, faked is not). It stops other websites from calling the API with the public key from a visitor's browser. It does not replace RLS, role checks, or lockouts. IP restriction was rejected: visitors' IPs are arbitrary and Network Restrictions only cover direct database connections (paid).
+- **Operate**: add an origin with `update app_config set value = value || '"https://example.com"' where key = 'allowed_origins';`. Disable everything with `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
+
 ## D7: Spec Kit usage
 - **Decision**: Hand-authored Spec Kit layout (`.specify/memory/constitution.md`, `specs/001-badminton-tracker/*`). The `specify` CLI is not required. `specify init --here --integration <agent>` can be run later to add the slash commands without changing these files' structure.
