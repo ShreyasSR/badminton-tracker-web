@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612191720">
+<link rel="stylesheet" href="assets/style.css?v=202612200947">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612191720"></script>
+<script src="assets/app.js?v=202612200947"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -27,7 +27,7 @@ const ui = {};
 const G = id => ui[id] || (ui[id] = {
   exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'live', auto: false, attOpen: true, attEdit: null, keep: []
+  mstatus: 'live', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: ''
 });
 
 const names = a => a.map(x => x.name).join(' & ');
@@ -42,6 +42,8 @@ function startsIn(t) {
   if (m >= 1440) return `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 }
+const fmtT = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const mins = t => Math.max(0, Math.round((new Date(t) - Date.now()) / 60000));
 const pad2 = n => String(n).padStart(2, '0');
 const localInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 const gameById = id => [...live, ...mineList].find(p => p.game.id === id);
@@ -260,9 +262,12 @@ function matchesSection(p, s, canEditM, canDelM, canHist, canScore) {
 function matchForm(p, s) {
   const g = p.game;
   const keep = new Set(s.keep || []);
-  const parts = p.players.filter(x => x.user_id && (x.here || keep.has(x.user_id)));
-  const notAll = p.players.some(x => x.user_id && !x.here);
-  const note = !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
+  const ended = g.status === 'closed' || Date.now() >= new Date(g.ends_at);
+  const pickable = x => ended ? (x.attended && !x.no_show) : x.here;
+  const parts = p.players.filter(x => x.user_id && (pickable(x) || keep.has(x.user_id)));
+  const notAll = p.players.some(x => x.user_id && !pickable(x));
+  const note = ended ? `The game has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
+    : !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
   const A = parts.filter(x => s.sel[x.user_id] === 'A'), B = parts.filter(x => s.sel[x.user_id] === 'B');
   const seg = ['scheduled', 'live', 'completed'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${g.id}" data-s="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
   const body = `<label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
@@ -283,7 +288,12 @@ function matchForm(p, s) {
 
 function editPanel(p, s) {
   const g = p.game;
+  const super_ = !!me && me.role === 'super_admin', ended = Date.now() >= new Date(g.ends_at);
+  const st = new Date(g.starts_at);
+  const endField = ended && !super_ ? `<div class="field"><label class="lbl">Ended at</label><p class="mute" style="margin:0">${fmt(g.ends_at)}. The end time can't be changed after the game has ended.</p></div>`
+    : `<div class="field"><label class="lbl">Ends at</label><input type="datetime-local" data-in="end" data-g="${g.id}" min="${localInput(super_ ? new Date(st.getTime() + 15 * 60000) : new Date(Math.max(Date.now(), st.getTime() + 15 * 60000)))}" max="${localInput(new Date(st.getTime() + 210 * 60000))}" value="${esc(s.end)}"><p class="hint" style="margin:6px 0 0">Matches can be added until 30 minutes after this time. Everyone is checked out automatically at the end.</p></div>`;
   const body = `<div class="field"><label class="lbl">Title</label><input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="${g.id}" value="${esc(s.title)}"></div>
+    ${endField}
     <div class="field">${pickerHtml(g.id)}</div>
     <p class="hint">Players who already have matches (🔒) can't be removed.</p>
     <p class="err form-err" role="alert" style="margin:8px 0 0">${esc(s.err)}</p>
@@ -300,19 +310,20 @@ function attEditor(id, e) {
     <p class="err" style="margin:6px 0 0">${esc(e.err || '')}</p>
     ${footer(`<button class="sec" type="button" data-act="attcancel" data-g="${id}">Cancel</button>`, `<button class="pri" type="button" data-act="attsave" data-g="${id}">Save times</button>`)}</div>`;
 }
-function attendanceSection(p, s, a, canAct) {
+function attendanceSection(p, s, a, canEdit) {
   const g = p.game;
+  const canAct = canEdit && !a.ended;
   const here = a.players.filter(x => x.checked_in).length;
   const extra = `${canAct && a.players.some(x => !x.checked_in) ? `<button class="ghost act" type="button" data-act="ciall" data-g="${g.id}">Check in all</button>` : ''}<button class="ghost" type="button" data-act="attopen" data-g="${g.id}">${s.attOpen ? 'Hide' : 'Show'}</button>`;
   const rows = a.players.map(x => {
-    const st = x.no_show ? `<span class="st ns">No-show${x.no_show_auto ? ' (auto)' : ''}</span>` : x.checked_in ? '<span class="st in">Here</span>' : x.present_seconds > 0 ? '<span class="st away">Away</span>' : '<span class="st none">Not checked in</span>';
+    const st = x.no_show ? `<span class="st ns">No-show${x.no_show_auto ? ' (auto)' : ''}</span>` : x.checked_in ? '<span class="st in">Here</span>' : x.present_seconds > 0 ? `<span class="st away">${a.ended ? 'Checked out' : 'Away'}</span>` : '<span class="st none">Not checked in</span>';
     const ns = !canAct || !x.user_id ? '' : (x.no_show ? (x.no_show_auto ? '' : `<button class="ghost" type="button" data-act="nsu" data-g="${g.id}" data-u="${x.user_id}">Undo no-show</button>`) : (!x.checked_in && !x.batches.length ? `<button class="ghost danger" type="button" data-act="nsh" data-g="${g.id}" data-u="${x.user_id}">No-show</button>` : ''));
     const btn = !canAct || !x.user_id ? '' : (x.checked_in ? `<button class="sec sm" type="button" data-act="cout" data-g="${g.id}" data-u="${x.user_id}">Check out</button>` : `<button class="pri sm" type="button" data-act="cin" data-g="${g.id}" data-u="${x.user_id}">Check in</button>`);
-    const edit = canAct && x.user_id ? `<button class="ghost" type="button" data-act="attedit" data-g="${g.id}" data-u="${x.user_id}">Edit times</button>` : '';
-    const row = `<div class="att-row"><div class="grow"><b>${mark(x, g)}${esc(x.name)}</b>${st}<div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''}</div></div><div>${btn}${ns}${edit}</div></div>`;
+    const edit = canEdit && x.user_id ? `<button class="ghost" type="button" data-act="attedit" data-g="${g.id}" data-u="${x.user_id}">Edit times</button>` : '';
+    const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''}</div></div><div class="btns">${btn}${ns}${edit}</div></div>`;
     return row + (s.attEdit && s.attEdit.uid === x.user_id ? attEditor(g.id, s.attEdit) : '');
   }).join('');
-  return section('Attendance', {count: `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush"><div class="scroll short">${rows}</div><p class="hint small">Admin only. Check in starts a timer at the current time; Check out stops it. Late arrivals and breaks are separate batches.</p></div>` : ''});
+  return section('Attendance', {count: `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush"><div class="scroll tall">${rows}</div><p class="hint small">Admin only. ${a.ended ? 'The game has ended: everyone was checked out automatically at the end time.' : 'Check in starts a timer at the current time; Check out stops it. Everyone is checked out automatically when the game ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
 }
 
 function histText(h) {
@@ -320,7 +331,7 @@ function histText(h) {
   const pl = () => [c.added && c.added.length ? 'Added ' + c.added.join(', ') : '', c.removed && c.removed.length ? 'Removed ' + c.removed.join(', ') : ''].filter(Boolean).join('. ');
   switch (h.action) {
     case 'game_created': return `Created “${c.after && c.after.title}” with ${((c.after && c.after.players) || []).join(', ')}`;
-    case 'game_updated': return c.before && c.before.title !== undefined ? 'Renamed game' : pl();
+    case 'game_updated': { const parts = []; if (c.before && c.before.title !== undefined) parts.push('Renamed game'); if (c.before && c.before.ends_at !== undefined) parts.push('Changed end time'); return parts.length ? parts.join(' and ') : pl(); }
     case 'player_added': case 'player_removed': return pl();
     case 'match_added': return 'Added match';
     case 'match_edited': return 'Edited match';
@@ -335,7 +346,12 @@ function histDiff(h) {
   if (h.action === 'match_added' && c.after) return `<ins>${esc(mstr(c.after))}</ins>`;
   if (h.action === 'match_deleted' && c.before) return `<del>${esc(mstr(c.before))}</del>`;
   if (h.action === 'match_edited' && c.before && c.after) return `<del>${esc(mstr(c.before))}</del> → <ins>${esc(mstr(c.after))}</ins>`;
-  if (h.action === 'game_updated' && c.before && c.before.title !== undefined) return `<del>${esc(c.before.title)}</del> → <ins>${esc(c.after.title)}</ins>`;
+  if (h.action === 'game_updated' && c.before) {
+    const lines = [];
+    if (c.before.title !== undefined) lines.push(`<del>${esc(c.before.title)}</del> → <ins>${esc(c.after.title)}</ins>`);
+    if (c.before.ends_at !== undefined) lines.push(`Ends <del>${fmt(c.before.ends_at)}</del> → <ins>${fmt(c.after.ends_at)}</ins>`);
+    return lines.join('<br>');
+  }
   return '';
 }
 const histMatch = h => { const c = h.changes || {}; return c.after && c.after.team_a ? c.after : (c.before && c.before.team_a ? c.before : null); };
@@ -378,10 +394,10 @@ function card(p, where) {
   const canScore = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'score_matches');
   const adminOf = isAdminOf(p);
   const exp = s.exp !== undefined ? s.exp : where === 'live';
-  const badge = g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.expires_at)}</span>` :
+  const badge = g.in_grace ? `<span class="badge warn">Ended · entries close in ${mins(g.expires_at)}m</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
     `<span class="badge off">${g.status === 'closed' ? 'Closed' : 'Ended'}</span>`;
-  const sub = [upcoming ? 'starts ' + fmt(g.starts_at) : fmt(g.created_at), `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
+  const sub = [`${upcoming ? 'starts ' : ''}${fmt(g.starts_at)} – ${fmtT(g.ends_at)}`, `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
   let h = `<div class="card" data-card="${g.id}"><div class="game-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3>${esc(g.title)}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
   if (exp) {
     const acts = [];
@@ -412,7 +428,7 @@ function card(p, where) {
 function renderLive() {
   const now = live.filter(p => p.game.is_live);
   const soon = live.filter(p => p.game.is_upcoming).sort((a, b) => new Date(a.game.starts_at) - new Date(b.game.starts_at));
-  if (!now.length && !soon.length) return '<div class="empty"><b>No live games right now</b>Games appear here while they are open (up to 4 hours).</div>';
+  if (!now.length && !soon.length) return '<div class="empty"><b>No live games right now</b>Games appear here while they run and for 30 minutes after they end.</div>';
   return (now.length ? now.map(p => card(p, 'live')).join('') : '<div class="empty"><b>Nothing live right now</b></div>') +
     (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p, 'live')).join('')}` : '');
 }
@@ -427,8 +443,11 @@ function renderNew() {
   const canSched = can(me, 'schedule_games');
   const sched = canSched ? `<div class="field"><label class="check"><input type="checkbox" data-act="tsched" ${s.sched ? 'checked' : ''}> Schedule for later (up to 7 days ahead)</label>
     ${s.sched ? `<input type="datetime-local" style="margin-top:8px" data-in="start" min="${localInput(new Date())}" max="${localInput(new Date(Date.now() + 7 * 864e5))}" value="${esc(s.start)}">` : ''}</div>` : '';
+  const base = s.sched && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
+  if (!s.end) s.end = localInput(new Date(base.getTime() + 120 * 60000));
   const details = `<div class="field"><label class="lbl">Title</label><input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="__new" value="${esc(s.title)}"></div>${sched}
-    <p class="hint">${s.sched ? 'The 4-hour window starts at the start time.' : 'The game starts now and stays editable for 4 hours.'}</p>`;
+    <div class="field"><label class="lbl">Ends at</label><input type="datetime-local" data-in="end" data-g="__new" min="${localInput(new Date(base.getTime() + 15 * 60000))}" max="${localInput(new Date(base.getTime() + 210 * 60000))}" value="${esc(s.end)}"></div>
+    <p class="hint">${s.sched ? 'The game starts at the start time. ' : 'The game starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.</p>`;
   return `<div class="card"><h2>New game</h2>
     ${section('Details', {body: `<div class="sec-body">${details}</div>`})}
     ${section('Players', {body: `<div class="sec-body">${pickerHtml('__new')}</div>`})}
@@ -569,6 +588,13 @@ $('view').addEventListener('input', e => {
   const s = G(t.dataset.g || '__new');
   if (k.startsWith('nu_')) { if (s.nu) s.nu[k.slice(3)] = t.value; return; }
   s[k] = t.value;
+  if (k === 'end' && t.dataset.g === '__new') s.endTouched = true;
+  if (k === 'start' && !t.dataset.g && !s.endTouched && t.value && !isNaN(new Date(t.value))) {
+    const b = new Date(t.value);
+    s.end = localInput(new Date(b.getTime() + 120 * 60000));
+    const ei = document.querySelector('[data-in="end"][data-g="__new"]');
+    if (ei) { ei.value = s.end; ei.min = localInput(new Date(b.getTime() + 15 * 60000)); ei.max = localInput(new Date(b.getTime() + 210 * 60000)); }
+  }
   if (k === 'sa' || k === 'sb') {
     if (+t.value > 50) { t.value = '50'; s[k] = '50'; }
     const hi = Math.max(+s.sa || 0, +s.sb || 0);
@@ -597,6 +623,7 @@ $('view').addEventListener('change', e => {
   if (e.target.dataset && e.target.dataset.act === 'tsched') {
     const s = G('__new'); s.sched = e.target.checked;
     if (s.sched && !s.start) { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); s.start = localInput(d); }
+    if (!s.endTouched) s.end = '';
     render();
   }
 });
@@ -671,6 +698,7 @@ $('view').addEventListener('click', async e => {
   if (act === 'edit') {
     await loadPlayers();
     s.mode = 'edit'; s.title = p.game.title; s.pick = {}; s.q = ''; s.err = '';
+    s.end = s.endOrig = localInput(new Date(p.game.ends_at));
     p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
     render(); return;
   }
@@ -703,7 +731,16 @@ $('view').addEventListener('click', async e => {
       let v = ver(id);
       const ids = Object.keys(s.pick).filter(k => s.pick[k]);
       const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
-      if (s.title.trim() !== p.game.title) { const r = await rpc('update_game', {p_game_id: id, p_title: s.title, p_expected_version: v}); v = r.game.version; }
+      const endChanged = s.end && s.end !== s.endOrig;
+      if (s.title.trim() !== p.game.title || endChanged) {
+        const a2 = {p_game_id: id, p_title: s.title, p_expected_version: v};
+        if (endChanged) {
+          const d = new Date(s.end);
+          if (isNaN(d)) throw new AppError('invalid_input', 'ends_at');
+          a2.p_ends_at = d.toISOString();
+        }
+        const r = await rpc('update_game', a2); v = r.game.version;
+      }
       if ([...ids].sort().join() !== cur) await rpc('set_game_players', {p_game_id: id, p_player_ids: ids, p_expected_version: v});
       s.mode = null;
     });
@@ -779,10 +816,14 @@ $('view').addEventListener('click', async e => {
       if (!n.start || isNaN(d) || d < Date.now() - 60000 || d > Date.now() + 7 * 864e5) { n.err = INPUT_FIELDS.starts_at; render(); return; }
       args.p_starts_at = d.toISOString();
     }
+    const base2 = n.sched ? new Date(n.start) : new Date();
+    const endD = new Date(n.end);
+    if (!n.end || isNaN(endD) || endD < new Date(base2.getTime() + 14.9 * 60000) || endD > new Date(base2.getTime() + 210.1 * 60000)) { n.err = INPUT_FIELDS.ends_at; render(); return; }
+    args.p_ends_at = endD.toISOString();
     n.err = ''; busy = true;
     try {
       await rpc('create_game', args);
-      Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, start: ''});
+      Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, start: '', end: '', endTouched: false});
       tab = 'live'; await refresh({mine: true});
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
     busy = false; render(); return;

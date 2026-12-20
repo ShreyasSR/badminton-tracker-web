@@ -1,3 +1,4 @@
 *.local.sql
 .env
 .DS_Store
+Name_Code_Generator.html

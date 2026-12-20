@@ -85,7 +85,14 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T141 Asset version query string; README note on bumping it
 - [x] T142 Admins line: gear stays with the name when wrapping
 
+## Phase 15: End time and auto check-out (2026-12-20)
+- [x] T150 Migration 20: `ends_at`, grace window, payload flags, auto check-out, `game_ended`, data fix for the PlayZone game (+ tests)
+- [x] T151 UI: end time in New game and Edit game; header/badge countdown and grace state
+- [x] T152 UI: attendance after end (Checked out), match form lists attendees during grace
+- [x] T153 Verify the backfill on the real game and re-run all suites
+
 ## Change Log
+- 2026-12-20: Phase 15 done (migration 20 + UI): game end time, 30-minute entry grace, automatic check-out, `game_ended`; real PlayZone game set to end 20:00 IST 19 Dec with all 12 batches ended then. SQL suites and headless runs (`e2e7`) pass. Not yet committed or pushed.
 - 2026-12-19: Admin Users card: removed the gap (blank err/ok lines), added search (name, username, role). Headless test passes. Not yet committed.
 - 2026-12-19: Phase 14 done: name cards (2 per row, ellipsis, tap to expand), asset version tags, admins line wraps with the gear attached. Headless tests pass. Not yet committed.
 - 2026-12-19: Origin gate live (migration 19 + `db/enable_origin_gate.sql`): other origins and requests without an Origin get HTTP 403; GitHub Pages and localhost:8000 work. Headless tests now send the Pages origin. Not yet committed.

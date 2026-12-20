@@ -19,6 +19,7 @@ const ERRORS = {
   window_expired: 'The 4-hour edit window has ended.',
   game_closed: 'This game is closed.',
   not_started: 'This game has not started yet.',
+  game_ended: 'This game has ended.',
   invalid_input: 'Invalid input.'
 };
 const INPUT_FIELDS = {
@@ -36,6 +37,7 @@ const INPUT_FIELDS = {
   match_not_live: 'This match is not live.',
   batches: 'Check the times: each batch needs an end after its start, batches cannot overlap, and only the last one can be open.',
   starts_at: 'Pick a start time from now up to 7 days ahead.',
+  ends_at: 'The end time must be between 15 minutes and 3.5 hours after the start.',
   expected_version: 'Please refresh and try again.'
 };
 

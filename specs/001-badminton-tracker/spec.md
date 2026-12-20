@@ -145,6 +145,17 @@ Players who never check in are marked No-Show. Only checked-in players can be pi
 5. **Given** I edit an existing match, **Then** its current players stay selectable even if they have since checked out.
 6. **Given** any visitor, **Then** the card shows the game's admins (the owner admin, every admin or super admin playing in the game, and the super admins) with a gear-and-wrench icon, and the same icon appears next to an admin's name wherever players are listed.
 
+### User Story 17 - Game end time, grace period, auto check-out (Priority: P1)
+A game has an end time. Matches can still be added for 30 minutes after it. When the game ends, everyone is checked out automatically.
+
+**Acceptance Scenarios**
+1. **Given** I create a game, **Then** I can set its end time (default 2 hours after the start, between 15 minutes and 3.5 hours).
+2. **Given** a game ends at 20:00, **When** it is 20:20, **Then** the card says the game has ended and entries close in 10 minutes, and players can still add matches; **When** it is 20:31, **Then** adding is refused.
+3. **Given** players were still checked in at 20:00, **Then** at the end time they count as checked out at 20:00: no attendance time accrues after the end.
+4. **Given** the game has ended, **Then** Check in, Check out and No-show are rejected, and the match form lists the players who attended (not only those "here" at that instant) with a note giving the time entries close.
+5. **Given** I am the owner or super admin and the game is still running, **When** I change the end time in Edit game, **Then** it is versioned in History; a super admin may also correct it afterwards.
+6. **Given** the PlayZone game of 19 Dec, **Then** its end time is 20:00 IST and all attendance batches end at 20:00 IST.
+
 ### Edge Cases
 - Window expires mid-edit: the write fails with `window_expired`.
 - Deleting a user who has match history: their matches remain, shown by the stored display name (FK `ON DELETE SET NULL` plus `display_name` snapshot).
@@ -160,7 +171,7 @@ Players who never check in are marked No-Show. Only checked-in players can be pi
 - **FR-002**: Login MUST use username + passcode; passcodes are bcrypt-hashed (min 6 chars); success returns a session token (30-day expiry, stored hashed).
 - **FR-003**: Usernames MUST be chosen by the super admin at creation, unique case-insensitively, matching `^[A-Za-z0-9_.-]{3,24}$`.
 - **FR-004**: `super_admin` MAY create, edit, deactivate, reset passcodes of, and delete any user. `admin` holds `add_users` and `edit_users` but only for users whose role is `player` (see FR-025). Only `super_admin` holds `delete_users`. This is enforced through the `roles` / `permissions` / `role_permissions` tables, with permissions `add_users`, `edit_users`, `delete_users`.
-- **FR-005**: A game MUST have an edit window of 4 hours from its start (`expires_at = starts_at + 4h`; `starts_at` defaults to creation time). After that, or once closed, it is read-only for everyone except `super_admin`.
+- **FR-005**: A game MUST have an edit window that closes 30 minutes after its end time (`expires_at = ends_at + 30 min`; `starts_at` defaults to creation time). With the allowed end times this keeps the window at most 4 hours from the start. After that, or once closed, it is read-only for everyone except `super_admin`.
 - **FR-006**: Admins MAY create games and manage (edit, close, add participants, add or edit matches) only games they created. `super_admin` MAY do so on all games.
 - **FR-007**: Players MAY add and edit matches only in open games where they are a participant. Players MUST NOT delete matches or games. Match deletion is limited to the owning admin (own games) and `super_admin`.
 - **FR-008**: Only `super_admin` MAY delete games (`delete_games`) and users (`delete_users`).
@@ -194,6 +205,12 @@ Players who never check in are marked No-Show. Only checked-in players can be pi
 - **FR-037**: Player names shown as selectable or listed items (upcoming players, match team selection, selected participants) MUST be laid out as cards, two per row at every width; long names are truncated with an ellipsis and a tap on a (non-action) card expands it to show the full name. Team-selection cards keep their tap action and show the full name in the Team A / Team B boxes and as a tooltip.
 - **FR-038**: Each deploy MUST force browsers to fetch fresh `style.css` and `app.js` (version query string on the asset links), so a phone never combines new HTML with a cached old stylesheet.
 - **FR-039**: The Users list on `admin.html` MUST have a search box matching display name, username and role (case-insensitive, partial), with the header showing "n of total" while filtering; empty message lines (errors, confirmations) MUST take no space when blank.
+- **FR-040**: A game has `ends_at` (default `starts_at + 2h`; allowed `starts_at + 15 min` to `starts_at + 3h30`). The creator sets it when creating the game; the owner or super admin may change it in Edit game while the game has not ended (a super admin may correct it later), recorded in game history. `expires_at` is always `ends_at + 30 min`.
+- **FR-041**: Matches, counters, match status changes and attendance edits are accepted until `expires_at`. During the 30 minutes after `ends_at` ("grace") the game is shown as ended with the time entries close.
+- **FR-042**: At `ends_at` (or when the game is closed earlier) all players are automatically checked out: `players[].here` is false, open attendance batches count only up to the end, and Check in, Check out and No-show are rejected with `game_ended`. Open batches are written with their end time when the game is closed or reopened and are computed as ended otherwise. No-Show (automatic) applies from `ends_at`.
+- **FR-043**: After `ends_at` the match form lists players who attended (`players[].attended`: at least one batch), not only those currently here; No-Shows are excluded. A light note says matches can be added until the window closes.
+- **FR-044**: The game header MUST show the end time; the badge counts down to the end, then shows "Ended · entries close in N m" during grace.
+- **FR-045**: Data fix (migration 20): the existing game "PlayZone Sahakarnagar - Saturday 6-8pm" gets `ends_at` = 2026-12-19 20:00 IST and every one of its attendance batches ends at that time. For any other game that already ended, open batches are closed at its end.
 - **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
@@ -216,6 +233,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-20: Game end time with a 30-minute entry grace period and automatic check-out (FR-040..FR-045). Default duration 2 h (was a fixed 4 h window); window stays at most 4 h.
 - 2026-12-19: Users search box on admin.html and no reserved space for blank message lines (FR-039).
 - 2026-12-19: Names as two-per-row truncating cards (FR-037); cache-busting asset versions after Android showed a stale stylesheet (FR-038); admins line keeps each gear with its name.
 - 2026-12-19: Origin gate for API requests (FR-036). IP restriction deliberately not added: players connect from arbitrary IPs and Supabase offers no IP allowlist for the web API.

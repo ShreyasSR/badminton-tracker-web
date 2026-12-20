@@ -30,3 +30,5 @@
 - [ ] Attendance (admin only): Check in / Check out / Check in all / Edit times / No-show / Undo; the match form lists only checked-in players with the light note until everyone is in.
 - [ ] Never-checked-in players show No-show automatically after the game ends.
 - [ ] Visitors see the game's admins with the gear icon.
+- [ ] New game has Ends at (default +2 h, limits +15 min to +3h30); Edit game can change it; History shows "Changed end time".
+- [ ] After the end time: badge says "Ended · entries close in N m", everyone is Checked out, match form lists attendees, matches can still be added for 30 minutes, then the game leaves Live.

@@ -262,3 +262,29 @@ td.adm,th.adm{background:rgba(255,255,255,.03)}
 
 /* Empty message lines take no space */
 .err:empty,.ok:empty{display:none}
+
+.badge.warn{background:rgba(255,164,43,.18);color:var(--b)}
+
+/* ---------- Mobile-safe Attendance and standings ---------- */
+.scroll.tall{max-height:min(62vh,560px)}
+.att-row{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;padding:12px}
+.att-id{min-width:0}
+.att-row .who{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0}
+.att-row .who b{min-width:0;overflow-wrap:anywhere}
+.att-row .st{margin-left:0;white-space:nowrap}
+.att-row .btns{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+@media (min-width:560px){
+  .att-row{flex-direction:row;align-items:center;justify-content:space-between}
+  .att-row .btns{justify-content:flex-end;flex:none}
+}
+/* Standings: freeze # and Player while the table scrolls sideways; tighter cells on phones */
+.scroll table{border-collapse:separate;border-spacing:0}
+td:first-child,th:first-child{position:sticky;left:0;z-index:2;background:var(--surface);min-width:28px}
+td.name,th.name{position:sticky;left:28px;z-index:2;background:var(--surface);max-width:150px;overflow:hidden;text-overflow:ellipsis}
+th:first-child,th.name{z-index:4}
+@media (max-width:560px){
+  th,td{padding:8px 5px;font-size:13px}
+  td.name,th.name{max-width:118px}
+  .game-head{gap:8px}
+  .game-head .grow{min-width:0}
+}

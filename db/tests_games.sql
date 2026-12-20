@@ -41,7 +41,7 @@ begin
   gid := (g->'game'->>'id')::uuid;
   assert (g->'game'->>'version')::int = 1, 'created at version 1';
   assert (g->'game'->>'is_live')::boolean, 'live';
-  assert (g->'game'->>'expires_at')::timestamptz between now() + interval '3 hours 59 minutes' and now() + interval '4 hours 1 minute', '4h window';
+  assert (g->'game'->>'ends_at')::timestamptz between now() + interval '1 hour 59 minutes' and now() + interval '2 hours 1 minute' and (g->'game'->>'expires_at')::timestamptz between now() + interval '2 hours 29 minutes' and now() + interval '2 hours 31 minutes', 'default end is 2 h after the start; the window closes 30 minutes later';
   assert jsonb_array_length(g->'players') = 4, '4 participants';
 
   -- matches: formats -----------------------------------------------------
@@ -149,7 +149,7 @@ begin
   g := public.create_game(t_sa, 'Future', array[p1,p3,p4]::uuid[], ts);
   gid := (g->'game'->>'id')::uuid;
   assert (g->'game'->>'is_upcoming')::boolean and not (g->'game'->>'is_live')::boolean, 'future game is upcoming, not live';
-  assert (g->'game'->>'expires_at')::timestamptz - (g->'game'->>'starts_at')::timestamptz = interval '4 hours', 'window runs from the start';
+  assert (g->'game'->>'ends_at')::timestamptz - (g->'game'->>'starts_at')::timestamptz = interval '2 hours' and (g->'game'->>'expires_at')::timestamptz - (g->'game'->>'ends_at')::timestamptz = interval '30 minutes', 'end and window run from the start';
   assert (g->'game'->>'starts_at')::timestamptz between ts - interval '1 second' and ts + interval '1 second', 'start time stored';
   r_live := public.get_live_games();
   assert exists (select 1 from jsonb_array_elements(r_live) e where e->'game'->>'id' = gid::text and (e->'game'->>'is_upcoming')::boolean), 'upcoming game is listed publicly';
@@ -295,12 +295,13 @@ begin
 
   -- upcoming / closed games
   g := public.create_game(t_a, 'Soon', array[p1,p3]::uuid[]);
-  update public.games set starts_at = now() + interval '1 day', expires_at = now() + interval '1 day 4 hours' where id = (g->'game'->>'id')::uuid;
+  update public.games set starts_at = now() + interval '1 day', ends_at = now() + interval '1 day 2 hours', expires_at = now() + interval '1 day 2 hours 30 minutes' where id = (g->'game'->>'id')::uuid;
   assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, (g->'game'->>'id')::uuid, array[p1]::uuid[]), 'not_started'), 'owner cannot check in before the game starts';
   perform public.close_game(t_a, gid, (public.get_game(gid, t_a)->'game'->>'version')::int);
-  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'game_closed'), 'owner cannot check in after close';
-  r := public.check_in(t_sa, gid, array[p5]::uuid[]);
-  assert r is not null, 'super admin can still fix attendance after close';
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'game_closed'), 'owner cannot check in after close (game_closed)';
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_sa, gid, array[p5]::uuid[]), 'game_ended'), 'nobody checks in after the game has ended, not even the super admin';
+  r := public.save_presence(t_sa, gid, p5, jsonb_build_array(jsonb_build_object('start', now() - interval '90 minutes', 'end', now() - interval '60 minutes')));
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P5') = 1800, 'super admin can still fix attendance times after close';
   assert not has_table_privilege('anon', 'public.game_presence', 'select'), 'anon cannot read the presence table';
   perform public.delete_game(t_sa, gid);
   assert not exists (select 1 from public.game_presence where game_id = gid), 'presence is removed with the game';
@@ -341,8 +342,8 @@ begin
   assert not (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'players who checked in are not no-shows';
   assert (select (e->>'no_show_auto')::boolean from jsonb_array_elements(public.get_attendance(t_a, gid)->'players') e where e->>'name' = 'P5'), 'attendance flags it as automatic';
   assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p5]::uuid[]), 'game_closed'), 'no manual marking after the game has ended';
-  update public.games set status = 'open', closed_at = null, expires_at = now() - interval '1 minute' where id = gid;
-  assert (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_game(gid, t_sa)->'players') e where e->>'name' = 'P5'), 'also auto no-show when the 4 hours simply run out';
+  update public.games set status = 'open', closed_at = null, starts_at = now() - interval '3 hours', ends_at = now() - interval '1 minute', expires_at = now() + interval '29 minutes' where id = gid;
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_game(gid, t_sa)->'players') e where e->>'name' = 'P5'), 'also auto no-show once the end time has passed (still inside the 30-minute entry grace)';
 
   -- game admins include admins who play in the game --------------------------------------
   g := public.create_game(t_a, 'AdminsA', array[p1,p3,adb]::uuid[]);
@@ -354,6 +355,75 @@ begin
   assert not exists (select 1 from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Adb'), 'an admin who is not in the game is not listed';
   g := public.create_game(t_sa, 'AdminsC', array[p1,p3]::uuid[]);
   assert (select count(*) from jsonb_array_elements(g->'game'->'admins') e where e->>'name' = 'Root') = 1, 'a super admin owner appears once';
+
+  -- end time, grace window, auto check-out ------------------------------------------------
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,null,%L)', t_a, 'Short', array[p1,p3]::uuid[], now() + interval '10 minutes'), 'invalid_input'), 'end less than 15 minutes after the start rejected';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,null,%L)', t_a, 'Long', array[p1,p3]::uuid[], now() + interval '3 hours 31 minutes'), 'invalid_input'), 'end more than 3h30 after the start rejected';
+  g := public.create_game(t_a, 'Custom end', array[p1,p3,p4,p5]::uuid[], null, now() + interval '90 minutes');
+  gid := (g->'game'->>'id')::uuid;
+  assert (g->'game'->>'ends_at')::timestamptz = now() + interval '90 minutes' and (g->'game'->>'expires_at')::timestamptz = now() + interval '2 hours', 'custom end time; window = end + 30 min';
+  assert not (g->'game'->>'in_grace')::boolean and (g->'game'->>'is_live')::boolean, 'running game is live and not in grace';
+  -- extend / shorten the end time (versioned), with limits
+  v := (g->'game'->>'version')::int;
+  g := public.update_game(t_a, gid, 'Custom end', v, now() + interval '3 hours');
+  assert (g->'game'->>'ends_at')::timestamptz = now() + interval '3 hours' and (g->'game'->>'expires_at')::timestamptz = now() + interval '3 hours 30 minutes', 'end time changed, window moved';
+  assert (select changes->'before' ? 'ends_at' and changes->'after' ? 'ends_at' and not (changes->'after' ? 'title') from public.game_history where game_id = gid and version = v + 1), 'end-time change recorded in history';
+  assert pg_temp.fails(format('select public.update_game(%L,%L,%L,%s,%L)', t_a, gid, 'Custom end', v + 1, now() + interval '4 hours'), 'invalid_input'), 'cannot extend beyond start + 3h30';
+  assert pg_temp.fails(format('select public.update_game(%L,%L,%L,%s,%L)', t_a, gid, 'Custom end', v + 1, now() - interval '5 minutes'), 'invalid_input'), 'owner cannot set an end time in the past';
+  assert pg_temp.fails(format('select public.update_game(%L,%L,%L,%s,%L)', t_1, gid, 'Custom end', v + 1, now() + interval '2 hours'), 'forbidden'), 'players cannot change the end time';
+  g := public.update_game(t_a, gid, 'Custom end', v + 1, now() + interval '3 hours');
+  assert (g->'game'->>'version')::int = v + 1, 'same end time and title: no new version';
+
+  -- attendance, then the game ends: everyone is checked out at the end
+  r := public.check_in(t_a, gid, array[p1,p3,p4]::uuid[]);
+  g := public.get_game(gid, t_1);
+  assert (select (e->>'here')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'P1 is here while the game runs';
+  update public.games set starts_at = now() - interval '2 hours', ends_at = now() - interval '10 minutes', expires_at = now() + interval '20 minutes' where id = gid;
+  update public.game_presence set start_at = now() - interval '2 hours' where game_id = gid and user_id = p1;
+  update public.game_presence set start_at = now() - interval '1 hour' where game_id = gid and user_id = p3;
+  g := public.get_game(gid, t_1);
+  assert (g->'game'->>'in_grace')::boolean and (g->'game'->>'is_live')::boolean, 'after the end time the game is in grace but still accepts entries';
+  assert not (select (e->>'here')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'automatically checked out when the game ended';
+  assert (select (e->>'attended')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'but still counted as attended';
+  assert not (select (e->>'attended')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P5'), 'a player who never checked in did not attend';
+  assert (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P5'), 'and is a No-Show from the end time on';
+  r := public.get_attendance(t_a, gid);
+  assert (r->>'ended')::boolean and (r->>'elapsed_seconds')::int = 6600, 'elapsed stops at the end time (1h50m)';
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') = 6600, 'P1 present from start until the end only';
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P3') = 3000, 'P3 present 1h until the end (50 minutes)';
+  assert not (select (e->>'checked_in')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P1'), 'attendance reports checked out';
+  assert (select e->'batches'->0->>'end' from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') is not null, 'the open batch is reported with its effective end';
+  assert pg_temp.fails(format('select public.check_in(%L,%L,%L)', t_a, gid, array[p5]::uuid[]), 'game_ended'), 'no check-in after the end';
+  assert pg_temp.fails(format('select public.check_out(%L,%L,%L)', t_a, gid, array[p1]::uuid[]), 'game_ended'), 'no manual check-out after the end';
+  assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_a, gid, array[p5]::uuid[]), 'game_ended'), 'no manual no-show after the end';
+  assert pg_temp.fails(format('select public.update_game(%L,%L,%L,%s,%L)', t_a, gid, 'Custom end', v + 1, now() + interval '1 hour'), 'game_ended'), 'owner cannot change the end time after the game ended';
+  g := public.update_game(t_sa, gid, 'Custom end', v + 1, now() - interval '30 minutes');
+  assert (g->'game'->>'ends_at')::timestamptz = now() - interval '30 minutes', 'super admin may correct the end time afterwards';
+  update public.games set ends_at = now() - interval '10 minutes', expires_at = now() + interval '20 minutes' where id = gid;
+  v := (public.get_game(gid, t_a)->'game'->>'version')::int;
+  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 21, 15, v);
+  assert (g->'game'->>'version')::int = v + 1, 'players can still add matches during the 30-minute grace';
+  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p4]::uuid[], 15, 11, v + 1, 'live');
+  select (g->'matches'->1->>'id')::uuid into mid;
+  r := public.adjust_score(t_1, mid, 'a', 1);
+  assert (r->>'score_a')::int = 16, 'counters still work in the grace window';
+  update public.games set ends_at = now() - interval '40 minutes', expires_at = now() - interval '10 minutes' where id = gid;
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], v + 2), 'window_expired'), 'no entries 30 minutes after the end';
+  assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'a'), 'window_expired'), 'no counters after the window';
+  assert not (public.get_game(gid, t_a)->'game'->>'is_live')::boolean, 'no longer live after the window';
+
+  -- closing and reopening write explicit batch ends
+  g := public.create_game(t_a, 'Finalize', array[p1,p3]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  r := public.check_in(t_a, gid, array[p1,p3]::uuid[]);
+  assert (select count(*) from public.game_presence where game_id = gid and end_at is null) = 2, 'two open batches while the game runs';
+  g := public.close_game(t_a, gid, (g->'game'->>'version')::int);
+  assert (select count(*) from public.game_presence where game_id = gid and end_at is null) = 0, 'closing the game ends every open batch';
+  assert (select bool_and(end_at <= clock_timestamp() + interval '1 second' and end_at > now() - interval '1 minute') from public.game_presence where game_id = gid), 'batches end at the closing time';
+  g := public.reopen_game(t_sa, gid, (g->'game'->>'version')::int);
+  assert (g->'game'->>'ends_at')::timestamptz = now() + interval '2 hours', 'reopening gives a new 2 h end time';
+  assert (select count(*) from public.game_presence where game_id = gid and end_at is null) = 0, 'old batches stay finished after reopening';
+  assert not (select (e->>'here')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'nobody is automatically here after a reopen';
 
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges

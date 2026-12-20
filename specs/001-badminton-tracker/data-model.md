@@ -78,9 +78,9 @@ Super admin also bypasses the 4-hour window.
 | closed_at | timestamptz null | |
 | version | int not null default 1 | bumped by every mutation |
 
-`starts_at` (timestamptz, default now(), at most 7 days ahead) is when play begins; `expires_at = starts_at + 4h`.
+`starts_at` (timestamptz, default now(), at most 7 days ahead) is when play begins. `ends_at` (default `starts_at + 2h`; range `starts_at + 15 min` to `starts_at + 3h30`) is when it ends. `expires_at = ends_at + 30 min` is the end of the edit window (entries accepted).
 
-Live = `status='open' AND starts_at <= now() AND now() < expires_at`. Upcoming = `status='open' AND starts_at > now()`.
+Live = `status='open' AND starts_at <= now() AND now() < expires_at` (includes the 30-minute grace). In grace = `now() >= ends_at AND now() < expires_at`. Upcoming = `status='open' AND starts_at > now()`. The game has ended when `status='closed'` or `now() >= ends_at`.
 
 ### game_players
 `id bigserial PK`, `game_id FK games ON DELETE CASCADE`, `user_id FK users ON DELETE SET NULL` (nullable so deleting a user keeps them on the game's participant list), `display_name text` (snapshot), unique (game_id, user_id).
