@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Badminton Tracker – Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=202612200947">
+<link rel="stylesheet" href="assets/style.css?v=202612201005">
 </head>
 <body>
 <main>
@@ -13,7 +13,7 @@
 <div id="view"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612200947"></script>
+<script src="assets/app.js?v=202612201005"></script>
 <script>
 let me = null, users = [], roles = [], editId = null, resetId = null, armed = null, uq = '';
 let msg = '', err = '', loginErr = '';
@@ -53,11 +53,11 @@ function visibleUsers() {
 
 function userRow(u) {
   const isMe = me && u.id === me.id;
-  return `<div class="urow ${editId === u.id || resetId === u.id ? 'sel' : ''}"><div class="meta">
-    <div><b>${esc(u.display_name)}</b> <span class="mute">@${esc(u.username)}</span><br>
-      <span class="badge">${esc(roleLabel(u.role))}</span> ${u.active ? '' : '<span class="badge off">inactive</span>'}${isMe ? ' <span class="badge">you</span>' : ''}</div>
-    <div class="acts"><button class="ghost" data-ed="${u.id}">Edit</button><button class="ghost" data-pw="${u.id}">Passcode</button>
-      ${can(me, 'delete_users') ? `<button class="ghost danger" data-rm="${u.id}">${armed === u.id ? 'Tap to confirm' : 'Delete'}</button>` : ''}</div></div></div>`;
+  return `<div class="urow ${editId === u.id || resetId === u.id ? 'sel' : ''}">
+    <div class="uid"><div class="who"><b>${esc(u.display_name)}</b> <span class="mute">@${esc(u.username)}</span></div>
+      <div class="badges"><span class="badge">${esc(roleLabel(u.role))}</span>${u.active ? '' : ' <span class="badge off">inactive</span>'}${isMe ? ' <span class="badge">you</span>' : ''}</div></div>
+    <div class="uacts"><button class="sec sm" data-ed="${u.id}">Edit</button><button class="sec sm" data-pw="${u.id}">Passcode</button>
+      ${can(me, 'delete_users') ? `<button class="sec sm danger" data-rm="${u.id}">${armed === u.id ? 'Tap to confirm' : 'Delete'}</button>` : ''}</div></div>`;
 }
 
 function userModal() {
@@ -86,10 +86,12 @@ function renderApp(v) {
   v.innerHTML = `<div class="card"><div class="topbar"><h2 style="margin:0">Signed in as ${esc(me.display_name)}</h2><button class="sec" id="lo">Log out</button></div></div>
     <div class="card"><h2>Add user</h2>
       <form id="af" class="stack">
-        <div class="grid2"><input type="text" id="au" placeholder="Username (you choose)" maxlength="24" autocapitalize="none" autocomplete="off" required>
-        <input type="text" id="an" placeholder="Display name" maxlength="40" required></div>
-        <div class="grid2"><input type="text" id="ap" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Passcode (6 digits)" autocomplete="off" required>
-        <select id="ar">${roles.map(r => `<option value="${esc(r.name)}" ${r.name === 'player' ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('')}</select></div>
+        <div class="form-grid">
+          <div><label class="lbl" for="au">Username</label><input type="text" id="au" placeholder="e.g. priya.n" maxlength="24" autocapitalize="none" autocomplete="off" required></div>
+          <div><label class="lbl" for="an">Display name</label><input type="text" id="an" placeholder="e.g. Priya N" maxlength="40" required></div>
+          <div><label class="lbl" for="ap">Passcode</label><input type="text" id="ap" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits" autocomplete="off" required></div>
+          <div><label class="lbl" for="ar">Role</label><select id="ar">${roles.map(r => `<option value="${esc(r.name)}" ${r.name === 'player' ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('')}</select></div>
+        </div>
         <p class="hint" style="margin:0">${esc(PASSCODE_HINT)}</p>
         <div class="form-actions"><button class="pri" type="submit">Add user</button></div>
       </form></div>

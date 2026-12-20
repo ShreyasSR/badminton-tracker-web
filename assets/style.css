@@ -288,3 +288,25 @@ th:first-child,th.name{z-index:4}
   .game-head{gap:8px}
   .game-head .grow{min-width:0}
 }
+
+/* Outlined danger pill (No-show) */
+button.sec.danger{color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+button.sec.danger:hover{box-shadow:inset 0 0 0 1px var(--bad);background:rgba(243,114,127,.12)}
+
+.res.added{cursor:default;opacity:.75}
+.res.added:hover{background:none}
+.res.added .rc{margin-left:auto;color:var(--green);font-weight:700}
+
+/* ---------- admin.html: consistent user rows and add-user grid ---------- */
+.urow{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:14px 12px}
+.urow .uid{min-width:0}
+.urow .who{overflow-wrap:anywhere}
+.urow .badges{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
+.urow .uacts{display:flex;flex-wrap:wrap;gap:8px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-grid>div{min-width:0}
+@media (max-width:480px){.form-grid{grid-template-columns:1fr}}
+@media (min-width:560px){
+  .urow{flex-direction:row;align-items:center;justify-content:space-between}
+  .urow .uacts{justify-content:flex-end;flex:none}
+}

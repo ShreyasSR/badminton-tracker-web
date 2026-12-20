@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612200947">
+<link rel="stylesheet" href="assets/style.css?v=202612201005">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612200947"></script>
+<script src="assets/app.js?v=202612201005"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -117,16 +117,20 @@ function lockedIds(id) {
   if (p) p.matches.forEach(m => [...m.team_a, ...m.team_b].forEach(x => { if (x.user_id) out.add(x.user_id); }));
   return out;
 }
-function searchResults(id) {
+function searchMatches(id) {
   const s = G(id), q = s.q.trim().toLowerCase();
   if (!q) return [];
-  return poolFor(id).filter(x => !s.pick[x.id] && (x.display_name.toLowerCase().includes(q) || (x.username || '').toLowerCase().includes(q))).slice(0, 8);
+  return poolFor(id).filter(x => x.display_name.toLowerCase().includes(q) || (x.username || '').toLowerCase().includes(q))
+    .map(x => ({...x, added: !!s.pick[x.id]})).sort((a, b) => a.added - b.added).slice(0, 8);
 }
+const searchResults = id => searchMatches(id).filter(x => !x.added);
 function resultsHtml(id) {
   const s = G(id);
   if (!s.q.trim()) return '<div class="pad mute small">Type a name or username to find players.</div>';
-  const r = searchResults(id);
-  return r.length ? r.map(x => `<button class="res" type="button" data-act="padd" data-g="${id}" data-u="${x.id}"><span class="rn">${esc(x.display_name)}</span><span class="ru">@${esc(x.username)}</span></button>`).join('')
+  const r = searchMatches(id);
+  return r.length ? r.map(x => x.added
+      ? `<div class="res added" aria-disabled="true" title="Already added to this game"><span class="rn">${esc(x.display_name)}</span><span class="ru">@${esc(x.username)}</span><span class="rc">✓ Already added</span></div>`
+      : `<button class="res" type="button" data-act="padd" data-g="${id}" data-u="${x.id}"><span class="rn">${esc(x.display_name)}</span><span class="ru">@${esc(x.username)}</span></button>`).join('')
     : `<div class="pad mute small">No players found.</div>${can(me, 'add_users') ? `<button class="res add-new" type="button" data-act="nuopen" data-g="${id}"><span class="rn">Add “${esc(s.q.trim())}” as a new user</span><span class="ru">+</span></button>` : ''}`;
 }
 function newUserForm(id, s) {
@@ -317,7 +321,7 @@ function attendanceSection(p, s, a, canEdit) {
   const extra = `${canAct && a.players.some(x => !x.checked_in) ? `<button class="ghost act" type="button" data-act="ciall" data-g="${g.id}">Check in all</button>` : ''}<button class="ghost" type="button" data-act="attopen" data-g="${g.id}">${s.attOpen ? 'Hide' : 'Show'}</button>`;
   const rows = a.players.map(x => {
     const st = x.no_show ? `<span class="st ns">No-show${x.no_show_auto ? ' (auto)' : ''}</span>` : x.checked_in ? '<span class="st in">Here</span>' : x.present_seconds > 0 ? `<span class="st away">${a.ended ? 'Checked out' : 'Away'}</span>` : '<span class="st none">Not checked in</span>';
-    const ns = !canAct || !x.user_id ? '' : (x.no_show ? (x.no_show_auto ? '' : `<button class="ghost" type="button" data-act="nsu" data-g="${g.id}" data-u="${x.user_id}">Undo no-show</button>`) : (!x.checked_in && !x.batches.length ? `<button class="ghost danger" type="button" data-act="nsh" data-g="${g.id}" data-u="${x.user_id}">No-show</button>` : ''));
+    const ns = !canAct || !x.user_id ? '' : (x.no_show ? (x.no_show_auto ? '' : `<button class="sec sm" type="button" data-act="nsu" data-g="${g.id}" data-u="${x.user_id}">Undo no-show</button>`) : (!x.checked_in && !x.batches.length ? `<button class="sec sm danger" type="button" data-act="nsh" data-g="${g.id}" data-u="${x.user_id}">No-show</button>` : ''));
     const btn = !canAct || !x.user_id ? '' : (x.checked_in ? `<button class="sec sm" type="button" data-act="cout" data-g="${g.id}" data-u="${x.user_id}">Check out</button>` : `<button class="pri sm" type="button" data-act="cin" data-g="${g.id}" data-u="${x.user_id}">Check in</button>`);
     const edit = canEdit && x.user_id ? `<button class="ghost" type="button" data-act="attedit" data-g="${g.id}" data-u="${x.user_id}">Edit times</button>` : '';
     const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''}</div></div><div class="btns">${btn}${ns}${edit}</div></div>`;

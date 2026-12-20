@@ -46,4 +46,5 @@ assets/style.css          shared styles (Spotify-inspired dark theme, see /DESIG
 
 ## Risks
 - A mistake in a `SECURITY DEFINER` function can bypass authorization, so every function sets `search_path`, validates the token first, and is covered by deny tests.
+- Accepted linter warnings: Supabase lints `0028`/`0029` (`anon`/`authenticated` can execute `SECURITY DEFINER` functions) fire for every RPC in `contracts/rpc.md`. This is intentional: the app has no Supabase Auth, and each RPC validates `p_token` and permissions in SQL. `app_pre_request` is also flagged; it must stay executable because PostgREST calls it as the `db_pre_request` hook, and it only validates the request origin. Non-RPC helpers (trigger functions, `app_user_json`, `rls_auto_enable`) have `EXECUTE` revoked and set `search_path`.
 - The anon key is public by design, so the safety of the whole system rests on the lockdown in `001_schema.sql` and is checked by SC-002.

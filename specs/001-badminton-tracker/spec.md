@@ -211,6 +211,7 @@ A game has an end time. Matches can still be added for 30 minutes after it. When
 - **FR-043**: After `ends_at` the match form lists players who attended (`players[].attended`: at least one batch), not only those currently here; No-Shows are excluded. A light note says matches can be added until the window closes.
 - **FR-044**: The game header MUST show the end time; the badge counts down to the end, then shows "Ended · entries close in N m" during grace.
 - **FR-045**: Data fix (migration 20): the existing game "PlayZone Sahakarnagar - Saturday 6-8pm" gets `ends_at` = 2026-12-19 20:00 IST and every one of its attendance batches ends at that time. For any other game that already ended, open batches are closed at its end.
+- **FR-046**: In the player picker, a search result for someone who is already selected for the game MUST still be shown, marked "Already added" and not selectable; "Add as new user" is offered only when nothing matches at all. Pressing Enter adds the first player who can still be added.
 - **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
@@ -233,6 +234,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-20: Picker shows already-added players as "Already added" instead of hiding them (FR-046).
 - 2026-12-20: Game end time with a 30-minute entry grace period and automatic check-out (FR-040..FR-045). Default duration 2 h (was a fixed 4 h window); window stays at most 4 h.
 - 2026-12-19: Users search box on admin.html and no reserved space for blank message lines (FR-039).
 - 2026-12-19: Names as two-per-row truncating cards (FR-037); cache-busting asset versions after Android showed a stale stylesheet (FR-038); admins line keeps each gear with its name.
