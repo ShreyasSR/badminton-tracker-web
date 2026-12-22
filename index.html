@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612221617">
+<link rel="stylesheet" href="assets/style.css?v=202612222211">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612221617"></script>
+<script src="assets/app.js?v=202612222211"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -28,7 +28,7 @@ const ui = {};
 const G = id => ui[id] || (ui[id] = {
   exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, rn: false, rtitle: '', rerr: ''
+  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, vnote: null, rn: false, rtitle: '', rerr: ''
 });
 
 const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});
@@ -232,8 +232,62 @@ function standingsSection(rows, a, p) {
 
 const ICON_EDIT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+const ICON_MIC = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>';
+const ICON_STOP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 const ICON_CLEAR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M22 3H7c-.69 0-1.23.35-1.59.88L0 12l5.41 8.11c.36.53.9.89 1.59.89h15c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-3 12.59L17.59 17 14 13.41 10.41 17 9 15.59 12.59 12 9 8.41 10.41 7 14 10.59 17.59 7 19 8.41 15.41 12 19 15.59z"/></svg>';
 const ICON_REPEAT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>';
+// ---- voice entry: recorder (microphone -> 16 kHz mono WAV), request, result ----
+function voiceSupported() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder &&
+    (window.AudioContext || window.webkitAudioContext) && (window.OfflineAudioContext || window.webkitOfflineAudioContext));
+}
+const voiceErr = code => { const e = new Error(VOICE_ERRORS[code] || VOICE_ERRORS.upstream); e.vcode = code; return e; };
+function wavFromFloat(f32, rate) {
+  const buf = new ArrayBuffer(44 + f32.length * 2), v = new DataView(buf);
+  const str = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + f32.length * 2, true); str(8, 'WAVE'); str(12, 'fmt '); v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, 'data'); v.setUint32(40, f32.length * 2, true);
+  for (let i = 0; i < f32.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f32[i])) * 0x7fff, true);
+  return new Uint8Array(buf);
+}
+async function blobToWav(blob) {
+  const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ctx = new AC();
+  try {
+    const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const off = new OAC(1, Math.max(1, Math.ceil(audio.duration * 16000)), 16000);
+    const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+    return wavFromFloat((await off.startRendering()).getChannelData(0), 16000);
+  } finally { try { ctx.close(); } catch (e) {} }
+}
+const toB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const recorder = {
+  mr: null, stream: null, chunks: [],
+  async start() {
+    try { this.stream = await navigator.mediaDevices.getUserMedia({audio: {channelCount: 1, echoCancellation: true, noiseSuppression: true}}); }
+    catch (e) { throw voiceErr(e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'mic_missing' : 'mic_denied'); }
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', ''].find(m => !m || MediaRecorder.isTypeSupported(m));
+    this.chunks = [];
+    this.mr = new MediaRecorder(this.stream, mime ? {mimeType: mime} : undefined);
+    this.mr.ondataavailable = e => { if (e.data && e.data.size) this.chunks.push(e.data); };
+    this.mr.start();
+  },
+  release() { try { this.stream && this.stream.getTracks().forEach(t => t.stop()); } catch (e) {} this.stream = null; },
+  stop() {
+    return new Promise((resolve, reject) => {
+      this.mr.onstop = async () => {
+        this.release();
+        try { resolve(await blobToWav(new Blob(this.chunks, {type: this.mr.mimeType || 'audio/webm'}))); } catch (e) { reject(voiceErr('bad_audio')); }
+      };
+      try { this.mr.stop(); } catch (e) { this.release(); reject(voiceErr('bad_audio')); }
+    });
+  },
+  abort() { try { if (this.mr) { this.mr.onstop = null; if (this.mr.state !== 'inactive') this.mr.stop(); } } catch (e) {} this.release(); }
+};
+let vs = null;   // the one voice recording in progress: {gid, phase: 'rec' | 'busy', left, started, timer, ctl}
+const VOICE_PARTS = {team_a: 'Team A', team_b: 'Team B', score_a: 'the Team A score', score_b: 'the Team B score'};
+function voiceReset() { if (vs) { clearInterval(vs.timer); if (vs.ctl) vs.ctl.abort(); if (vs.phase === 'rec') recorder.abort(); vs = null; } }
 const isEdited = m => new Date(m.updated_at) - new Date(m.created_at) > 500;
 function matchRow(m, canEdit, canDel, id, canHist, canScore, canRepeat) {
   const st = m.status || 'completed';
@@ -296,10 +350,19 @@ function matchForm(p, s) {
     : !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
   const A = parts.filter(x => s.sel[x.user_id] === 'A'), B = parts.filter(x => s.sel[x.user_id] === 'B');
   const seg = ['scheduled', 'live', 'completed'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${g.id}" data-s="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
-  const body = `<label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
+  const mine = vs && vs.gid === g.id ? vs : null, vbusy = !!mine && mine.phase === 'busy';
+  const canVoice = !s.editMatch && can(me, 'voice_matches');
+  const micBtn = !canVoice ? '' : mine && mine.phase === 'rec' ? `<button class="ibtn rec" type="button" data-act="mvoice" data-g="${g.id}" title="Stop recording" aria-label="Stop recording">${ICON_STOP}</button>`
+    : vbusy ? `<button class="ibtn" type="button" disabled aria-label="Working"><span class="spin"></span></button>`
+    : `<button class="ibtn" type="button" data-act="mvoice" data-g="${g.id}" ${voiceSupported() ? 'title="Say the result, e.g. Anish Naveen 21, Shreyas Yeshwanth 10" aria-label="Enter by voice"' : 'disabled title="Voice entry isn\'t supported in this browser" aria-label="Voice entry not supported"'}>${ICON_MIC}</button>`;
+  const vstrip = mine ? (mine.phase === 'rec'
+    ? `<div class="vstat rec" role="status"><span class="recdot"></span><span>Listening… <b data-vleft>${mine.left}</b>s left. Say both teams and their scores, then tap ■.</span></div>`
+    : `<div class="vstat" role="status"><span class="spin"></span><span>Understanding what you said…</span><span class="vbar"></span></div>`) : '';
+  const vnote = s.vnote ? `<p class="${s.vnote.kind === 'warn' ? 'vwarn' : 'vok'}" role="status">${esc(s.vnote.text)}</p>` : '';
+  const body = `${vstrip}${vnote}<div class="vwrap ${vbusy ? 'vbusy' : ''}" ${vbusy ? 'inert aria-busy="true"' : ''}><label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
     <p class="hint" style="margin:6px 0 12px">Switches to Completed when a score reaches 21. Live matches get +/− counters.</p>
     <div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="lbl" style="margin:0">Players</label>
-      ${s.editMatch ? '' : `<div class="row" style="gap:8px"><button class="ibtn" type="button" data-act="mclear" data-g="${g.id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${g.id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
+      ${s.editMatch ? '' : `<div class="row" style="gap:8px">${micBtn}<button class="ibtn" type="button" data-act="mclear" data-g="${g.id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${g.id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
     <p class="mute" style="margin:0 0 10px">Tap a name: Team A → Team B → none. Each team has 1 or 2 players.</p>
     <div class="pgrid">${parts.map(x => `<button class="chip ${s.sel[x.user_id] || ''}" type="button" title="${esc(x.name)}" data-act="pick" data-g="${g.id}" data-u="${x.user_id}">${mark(x, g)}<span class="nm">${esc(x.name)}</span></button>`).join('')}</div>
     ${note ? `<p class="hint small" style="margin:8px 0 0">${esc(note)}</p>` : ''}
@@ -309,7 +372,7 @@ function matchForm(p, s) {
     <div class="scores"><input type="number" inputmode="numeric" min="0" max="50" placeholder="0" data-in="sa" data-g="${g.id}" value="${esc(s.sa)}"><span class="mute">–</span>
     <input type="number" inputmode="numeric" min="0" max="50" placeholder="0" data-in="sb" data-g="${g.id}" value="${esc(s.sb)}"></div></div>
     <p class="err form-err" role="alert" style="margin:12px 0 0">${esc(s.err)}</p>
-    ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savematch" data-g="${g.id}">${s.editMatch ? 'Save changes' : 'Add match'}</button>`)}`;
+    ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savematch" data-g="${g.id}">${s.editMatch ? 'Save changes' : 'Add match'}</button>`)}</div>`;
   return section(s.editMatch ? 'Edit match' : 'New match', {body: `<div class="sec-body">${body}</div>`});
 }
 
@@ -599,6 +662,59 @@ async function run(id, fn) {
   if (s.err) scrollErr(id);
 }
 const ver = id => gameById(id).game.version;
+async function startVoice(id) {
+  const s = G(id); s.err = ''; s.vnote = null;
+  if (!voiceSupported()) { s.err = VOICE_ERRORS.unsupported; render(); return; }
+  try { await recorder.start(); } catch (e) { s.err = e.message; render(); scrollErr(id); return; }
+  const me_ = vs = {gid: id, phase: 'rec', left: VOICE_MAX_SECONDS, started: Date.now(), timer: null, ctl: null};
+  me_.timer = setInterval(() => {
+    if (vs !== me_ || me_.phase !== 'rec') { clearInterval(me_.timer); return; }
+    const used = Date.now() - me_.started;
+    me_.left = Math.max(0, Math.ceil(VOICE_MAX_SECONDS - used / 1000));
+    const el = document.querySelector(`[data-card="${id}"] [data-vleft]`); if (el) el.textContent = me_.left;
+    if (used >= VOICE_MAX_SECONDS * 1000) finishVoice(id);
+  }, 200);
+  render();
+}
+async function finishVoice(id) {
+  const me_ = vs; if (!me_ || me_.gid !== id || me_.phase !== 'rec') return;
+  clearInterval(me_.timer); me_.phase = 'busy'; render();
+  const s = G(id);
+  const fail = async (code, msg) => {
+    if (vs !== me_) return;
+    vs = null; s.err = msg || VOICE_ERRORS[code] || VOICE_ERRORS.upstream; s.vnote = null;
+    if (code === 'unauthenticated') { setToken(null); me = null; tab = 'account'; loginErr = VOICE_ERRORS.unauthenticated; }
+    else if (['game_closed', 'window_expired', 'forbidden', 'not_found', 'not_started'].includes(code)) { try { await refresh({mine: true}); } catch (x) {} }
+    render(); scrollErr(id);
+  };
+  let audio;
+  try { audio = toB64(await recorder.stop()); } catch (e) { return fail(e.vcode || 'bad_audio'); }
+  if (vs !== me_) return;
+  const ctl = me_.ctl = new AbortController(); let timedOut = false;
+  const tm = setTimeout(() => { timedOut = true; ctl.abort(); }, VOICE_TIMEOUT_MS);
+  let res, json = null;
+  try {
+    res = await fetch(VOICE_URL, {method: 'POST', headers: {'content-type': 'application/json', apikey: SUPABASE_KEY}, body: JSON.stringify({token: token(), game_id: id, audio}), signal: ctl.signal});
+    try { json = await res.json(); } catch (e) { json = null; }
+  } catch (e) {
+    clearTimeout(tm);
+    if (vs !== me_) return;                       // cancelled by the user
+    return fail(timedOut ? 'client_timeout' : 'network');
+  }
+  clearTimeout(tm);
+  if (vs !== me_) return;
+  if (!json || typeof json !== 'object') return fail(res.status === 504 || res.status === 503 ? 'timeout' : 'upstream');
+  if (!json.ok) return fail(json.code, VOICE_ERRORS[json.code] ? undefined : json.message);
+  vs = null;
+  if (s.mode !== 'match' || s.editMatch) { render(); return; }
+  const sel = {};
+  json.team_a.forEach(x => { sel[x.user_id] = 'A'; }); json.team_b.forEach(x => { sel[x.user_id] = 'B'; });
+  Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], sa: String(json.score_a), sb: String(json.score_b), mstatus: 'completed', auto: false, err: '',
+    vnote: json.uncertain && json.uncertain.length
+      ? {kind: 'warn', text: `Not sure about ${json.uncertain.map(k => VOICE_PARTS[k] || k).join(', ')}. Please check before adding.`}
+      : {kind: 'ok', text: 'Filled in from your voice. Check it, then tap Add match.'}});
+  render();
+}
 async function saveRename(id) {
   const s = G(id);
   if (!s.rtitle.trim() || s.rtitle.trim().length > 60) { s.rerr = INPUT_FIELDS.title; focusR = id; render(); return; }
@@ -715,24 +831,25 @@ $('view').addEventListener('click', async e => {
     if (!n.endTouched) n.end = '';
     render(); return;
   }
-  if (act === 'logout') { delete ui['__pw']; att = {}; sigAtt = ''; await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
+  if (act === 'logout') { voiceReset(); delete ui['__pw']; att = {}; sigAtt = ''; await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
   if (act === 'toggle') {
     const cur = s.exp !== undefined ? s.exp : b.dataset.where === 'live'; s.exp = !cur; render();
     if (s.exp && p && isAdminOf(p) && !att[id]) { await loadAtt(id); render(); }
     return;
   }
-  if (act === 'cancel') { s.mode = null; s.err = ''; render(); return; }
+  if (act === 'cancel') { if (vs && vs.gid === id) voiceReset(); s.mode = null; s.err = ''; s.vnote = null; render(); return; }
+  if (act === 'mvoice') { if (vs && vs.gid === id && vs.phase === 'rec') await finishVoice(id); else if (!vs) await startVoice(id); return; }
 
-  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: []}); render(); return; }
+  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: [], vnote: null}); render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
-  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: ''}); render(); return; }
+  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: '', vnote: null}); render(); return; }
   if (act === 'mrepeat' || act === 'mlast') {
     const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
     if (!src) return;
     const sel = {};
     src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
-    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel)});
-    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: ''});
+    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null});
+    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: '', vnote: null});
     render();
     if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }
     return;

@@ -49,6 +49,17 @@ Mutating game RPCs take `p_expected_version int`, and return the game payload: `
 
 All match RPCs require the game to be open and unexpired, except for super admin.
 
+## Voice (2026-12-22)
+| RPC | Permission | Notes |
+|---|---|---|
+| `voice_begin(p_token, p_game_id)` | voice_matches | Same game-state rules as add_match (without a version). Counts one use against `voice_daily_limit` (`rate_limited` when exceeded). Returns `{players:[{user_id,name}], remaining}`. Called by the Edge Function, not by the page. |
+
+### Edge Function `POST /functions/v1/voice-match`
+Request (JSON): `{token, game_id, audio}`, `audio` = base64 WAV (16-bit PCM, 0.5 to 30 s). Headers: `Content-Type`, `apikey` (publishable key). CORS: only allowlisted origins.
+
+Success `200`: `{ok:true, team_a:[{user_id,name}], team_b:[...], score_a, score_b, uncertain:["team_a"|"team_b"|"score_a"|"score_b"]}`.
+Failure: `{ok:false, code, message}` with status 400 (`bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `blocked`), 401 `unauthenticated`, 403 `forbidden` / `origin`, 404 `not_found`, 409 (`game_closed`, `not_started`, `window_expired`), 422 (`not_a_result`, `no_players`, `ambiguous`), 429 `rate_limited` / `busy`, 500 `misconfigured`, 502 `upstream`, 504 `timeout`.
+
 ## History
 | function | permission (scope) | returns |
 |---|---|---|

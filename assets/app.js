@@ -77,3 +77,32 @@ const can = (user, permission, scope) => !!user && user.permissions.some(p => p.
 
 const PASSCODE_HINT = "Use a unique 6-digit passcode. Don't use anything personal or sensitive, such as your date of birth, card PIN or UPI PIN.";
 const isSixDigits = p => /^[0-9]{6}$/.test(p || '');
+
+// ---------- Voice entry (see specs FR-056 to FR-065) ----------
+const VOICE_MAX_SECONDS = 10;     // a recording stops by itself after this long
+const VOICE_TIMEOUT_MS = 10000;   // give up waiting for the voice service after this long
+const VOICE_URL = SUPABASE_URL + '/functions/v1/voice-match';
+const VOICE_ERRORS = {
+  mic_denied: 'Microphone access is blocked. Allow it in your browser settings and try again.',
+  mic_missing: 'No microphone was found on this device.',
+  unsupported: "Voice entry isn't supported in this browser.",
+  network: "Couldn't reach the server. Check your connection and try again.",
+  client_timeout: `That took longer than ${Math.round(VOICE_TIMEOUT_MS / 1000)} seconds. Please try again.`,
+  bad_audio: "The recording couldn't be read. Please try again.",
+  too_short: 'That was too short. Say both teams and their scores.',
+  too_long: 'That recording was too long.',
+  no_speech: "I couldn't hear anything. Check your microphone and try again.",
+  rate_limited: "You've used today's voice limit. Enter this match by hand.",
+  not_a_result: "That didn't sound like a match result. Try: “Anish Naveen 21, Shreyas Yeshwanth 10”.",
+  no_players: "I couldn't make out the players. Say both teams' names, then each score.",
+  ambiguous: 'I heard the same player more than once. Please try again, saying each name clearly.',
+  timeout: 'The voice service took too long. Please try again.',
+  busy: 'The voice service is busy. Try again in a minute.',
+  blocked: 'The recording was rejected by the voice service. Please try again.',
+  upstream: 'The voice service had a problem. Please try again, or enter the match by hand.',
+  misconfigured: "Voice entry isn't set up correctly yet. Please tell the admin.",
+  origin: "This page isn't allowed to use voice entry.",
+  unauthenticated: ERRORS.unauthenticated, forbidden: 'You are not allowed to use voice entry for this game.',
+  not_found: ERRORS.not_found, game_closed: ERRORS.game_closed, not_started: ERRORS.not_started, window_expired: ERRORS.window_expired,
+  bad_request: 'Something went wrong. Please try again.'
+};

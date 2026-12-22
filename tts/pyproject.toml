@@ -1,0 +1,17 @@
+[project]
+name = "badminton-tts"
+version = "0.1.0"
+description = "Voice-to-score experiments for Badminton Tracker (Gemini Decisions API)"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "google-genai>=3.12,<4",
+    "python-dotenv>=1.0,<2",
+    "ipykernel>=6.29,<7",
+    "jupyterlab>=4.2,<5",
+    "numpy>=2.0,<3",
+    "sounddevice>=0.5,<1",
+    "pandas>=2.2,<3",
+]
+
+[tool.uv]
+package = false

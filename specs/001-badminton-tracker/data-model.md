@@ -113,6 +113,9 @@ One row per batch; batches of a player do not overlap. Not part of `game_history
 ### game_players (additions)
 `no_show boolean not null default false`, `no_show_by uuid`, `no_show_at timestamptz`. An explicit admin mark; the automatic no-show after the game ends is computed, not stored. Not versioned.
 
+### Voice entry (2026-12-22)
+`voice_usage(user_id uuid, day date, calls int, primary key (user_id, day))`, RLS-locked. `app_config.voice_daily_limit` (default 30). Permission `voice_matches`: super_admin all; admin own and participant. Function `voice_begin(p_token, p_game_id)` checks session, permission and game state, enforces and increments the daily counter, and returns the participants.
+
 ### games (additions, 2026-12-22)
 `backdated boolean not null default false`: true when the game was created with an end time already in the past. Its `expires_at` is `created time + backdate_entry_hours`.
 

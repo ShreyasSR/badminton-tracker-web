@@ -182,6 +182,18 @@ The owner admin can rename a current game, and a super admin can rename any game
 3. **Given** another admin who does not own the game, or a player, **Then** there is no pencil and the server refuses.
 4. **Given** an empty title or one longer than 60 characters, **Then** it is rejected and the form stays open with the message.
 
+### User Story 21 - Enter a match by voice (Priority: P2)
+In Add match, an admin taps a microphone icon, says "Anish Naveen 21, Shreyas Yeshwanth 10", taps again (or waits 10 seconds), and the teams and scores are filled in. They only check and tap Add match.
+
+**Acceptance Scenarios**
+1. **Given** I may add matches to a game and have voice permission, **When** I record a result and stop, **Then** a processing animation shows, then Team A, Team B, both scores and the state Completed are filled in, and nothing is saved until I tap Add match.
+2. **Given** I keep recording, **Then** it stops by itself at the maximum length (`VOICE_MAX_SECONDS`, 10) and a countdown shows the time left.
+3. **Given** the answer takes longer than `VOICE_TIMEOUT_MS` (10 s), **Then** the request is cancelled and I see a clear "took too long" message; the form is unchanged.
+4. **Given** silence, a too-short clip, something that is not a match result, names that cannot be matched, a revoked session, a closed game, a busy or failing service, no network, a blocked microphone or an unsupported browser, **Then** each shows its own message inside the form and nothing is overwritten.
+5. **Given** the model is unsure about some parts, **Then** the form is still filled and a warning names what to check (Team A, Team B, Team A score, Team B score).
+6. **Given** a plain player or a visitor, **Then** there is no microphone and the server refuses.
+7. **Given** I already used my daily limit, **Then** I am told so and nothing is sent to the voice service.
+
 ### Edge Cases
 - Window expires mid-edit: the write fails with `window_expired`.
 - Deleting a user who has match history: their matches remain, shown by the stored display name (FK `ON DELETE SET NULL` plus `display_name` snapshot).
@@ -244,6 +256,16 @@ The owner admin can rename a current game, and a super admin can rename any game
 - **FR-050**: `create_game` accepts a start time in the past only for users with `backdate_games` (super admin; grantable to `admin` by inserting a `role_permissions` row). The start may be at most `app_config.backdate_max_days` (default 365) days back; the end follows the usual limits (15 min to 3h30 after the start). A game whose end is already in the past is **back-dated**: `games.backdated = true`, `expires_at = now() + app_config.backdate_entry_hours` (default 24 h) so matches can be entered, and it is closed automatically 30 minutes after that window.
 - **FR-051**: Back-dated games are excluded from `get_live_games` and from `get_game` for visitors (they are not live), appear in `my_games`, never produce automatic No-Show marks, and the match form lists every participant. Attendance times can still be entered with Edit times.
 - **FR-055**: When a back-dated game is created, every participant gets one attendance batch from the game's start to its end (auto check-in and check-out), so fair share and attendance work without manual entry. Admins can still correct it with Edit times, and No-Show marks. The match form still lists everyone.
+- **FR-056**: Permission `voice_matches` (super admin: all; admin: own, participant; players: none; grantable with one `role_permissions` row). Only users who also hold the add-matches rights for that game see the microphone.
+- **FR-057**: The Add match form (not Edit match) has a microphone icon button next to Clear and Repeat last. Tap to record, tap again to stop. Recording stops automatically after `VOICE_MAX_SECONDS` (constant in `assets/app.js`, 10) and shows the seconds left.
+- **FR-058**: The browser converts the recording to 16 kHz mono 16-bit WAV and POSTs `{token, game_id, audio}` (base64) to the Supabase Edge Function `voice-match`. The Gemini API key exists only as the Supabase secret `GEMINI_API_KEY`; it is never in the repository or the page.
+- **FR-059**: The function (1) allows only origins in its allowlist (CORS), (2) validates the audio (WAV, 0.5 to 30 s, not silent), (3) calls `voice_begin` which checks the session, the permission, the game state (same rules as adding a match: open, started, inside the entry window; super admin bypasses the window) and the per-user daily limit (`app_config.voice_daily_limit`, default 30), then returns the game's participants, (4) calls the Decisions API (`gemini-decision-2`) with seven questions (`is_result`, `a1`, `a2`, `b1`, `b2`, `score_a`, `score_b`) over the audio and the participant list, with its own timeout (8 s).
+- **FR-060**: Success returns `{ok:true, team_a, team_b, score_a, score_b, uncertain[]}`. Every failure returns `{ok:false, code, message}` with an HTTP status. Codes: `bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `unauthenticated`, `forbidden`, `not_found`, `game_closed`, `not_started`, `window_expired`, `rate_limited`, `not_a_result`, `no_players`, `ambiguous`, `timeout`, `busy`, `blocked`, `upstream`, `misconfigured`, `origin`. The page also has client-only codes `mic_denied`, `mic_missing`, `unsupported`, `network`, `client_timeout`.
+- **FR-061**: The page cancels the request after `VOICE_TIMEOUT_MS` (constant in `assets/app.js`, 10000), covering upload, checks and the model call.
+- **FR-062**: From stopping the recording until the answer, the form shows a processing animation and its buttons are inactive. On success it sets Team A, Team B, both scores and the state Completed. Players named but not currently pickable (not checked in) are shown selected, as with Repeat. Nothing is saved automatically.
+- **FR-063**: `uncertain` lists parts whose model confidence is below 0.6. The form is still filled and a warning says what to check. A result that does not look like a match result (`is_result` below 0.5), the same player twice, or an empty team is an error, not a fill.
+- **FR-064**: On any error the existing form values are left as they were, and the message appears in the form's error line.
+- **FR-065**: Audio is processed in memory and not stored. The function logs only the outcome code and token count, never audio or names. Only input tokens are billed.
 - **FR-052**: Every match row has a repeat button (curved-arrow icon) for users who can add matches. It opens Add match with the same Team A / Team B selected, empty scores, and those players selectable even if not currently checked in.
 - **FR-053**: The Add match form has a "Repeat last" button that selects the teams of the game's most recent match (any state); it is disabled when the game has no matches. It does not pre-fill automatically.
 - **FR-054**: `rename_game(p_token, p_game_id, p_title)` changes only the title, needs `edit_games` on the game, does not require `expected_version`, and is versioned (`game_updated`, before/after title). Non-super users can rename only while the game is open and inside its entry window; a super admin may rename at any time, including closed and past games. The card shows a pencil next to the title for exactly those users; renaming is also still possible inside Edit game.
@@ -269,6 +291,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-22: Voice entry of matches via a Supabase Edge Function (FR-056 to FR-065).
 - 2026-12-22: Add match: "Repeat last" is icon-only and a Clear icon empties both teams.
 - 2026-12-22: Add match now opens on "Completed" by default (Live and Scheduled stay one tap away); the existing past game was backfilled with start-to-end attendance.
 - 2026-12-22: Back-dated games auto check everyone in at the start and out at the end (FR-055); long badges wrap instead of squeezing the title on phones.

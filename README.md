@@ -37,3 +37,19 @@ Past games are controlled by the `backdate_games` permission (super admin only b
 insert into role_permissions (role, permission, scope) values ('admin', 'backdate_games', 'all');
 ```
 To take it away again: `delete from role_permissions where role = 'admin' and permission = 'backdate_games';`. Limits live in `app_config`: `backdate_max_days` (default 365) and `backdate_entry_hours` (default 24). Users see the change after their next login.
+
+## Voice entry (Edge Function)
+Admins can record a result ("Anish Naveen 21, Shreyas Yeshwanth 10") in **Add match** and the form is filled in.
+
+- Code: `supabase/functions/voice-match/index.ts`. It calls the Gemini Decisions API (`gemini-decision-2`).
+- One-time setup (the Gemini key lives only as a Supabase secret, never in the repo or the page):
+  ```bash
+  supabase secrets set GEMINI_API_KEY=<your key> APP_PUBLISHABLE_KEY=<the publishable key from assets/app.js>
+  supabase functions deploy voice-match --no-verify-jwt
+  ```
+  (`--no-verify-jwt` because the site uses a publishable key; the function checks the app's own session through the `voice_begin` RPC.)
+- Allowed sites: `https://shreyassr.github.io` by default; set the `ALLOWED_ORIGINS` secret (comma separated) to change it.
+- Who: the `voice_matches` permission (super admin, and admins for games they own or play in). Give it to players with `insert into role_permissions values ('player','voice_matches','participant');`
+- Limits: `app_config.voice_daily_limit` uses per user per day (default 30). Recording length `VOICE_MAX_SECONDS` (10) and the wait `VOICE_TIMEOUT_MS` (10000) are constants at the bottom of `assets/app.js`. The function itself gives the model 8 s and accepts clips up to 30 s.
+- Logs: Supabase dashboard → Edge Functions → voice-match → Logs (outcome code, time and token count only; no audio or names).
+- Experiments: `tts/` has the notebook used to design the questions.

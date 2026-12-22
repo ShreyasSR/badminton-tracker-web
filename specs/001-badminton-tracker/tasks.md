@@ -112,7 +112,15 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T190 Migration 25: create_game adds start-to-end presence for back-dated games (+ tests)
 - [x] T191 Header: badge wraps below the title on narrow screens
 
+## Phase 20: Voice entry (2026-12-22)
+- [x] T200 Migration 26: `voice_matches` permission, `voice_usage`, `voice_daily_limit`, `voice_begin` (+ SQL tests)
+- [x] T201 Edge Function `voice-match` (audio checks, session via RPC, Gemini Decisions, error mapping, CORS, timeouts)
+- [x] T202 Deploy: secret, function; end-to-end test with synthesized speech
+- [x] T203 UI: mic button, recorder + WAV conversion, countdown, processing animation, prefill, warnings, every error message
+- [x] T204 Headless tests (stubbed recorder against the live function) and regression runs
+
 ## Change Log
+- 2026-12-22: Phase 20 done (migration 26, Edge Function `voice-match`, mic UI). Verified with synthesized speech against the live function and `e2e12` (stubbed microphone). Not yet committed or pushed.
 - 2026-12-22: Phase 18 done (migration 24 + UI): `rename_game` and a pencil next to the game title (owner admin for current games, super admin for any game). SQL suites and headless runs (`e2e11` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-22: Phase 17 done (migration 23 + UI): past games behind `backdate_games`, repeat icon on every match, Repeat last in Add match, auto-close keyed to the entry window. SQL suites and headless runs (`e2e10` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-21: Phase 16 done: `app_auto_close_games` + pg_cron job every 5 minutes (migration 22; history actor "System"); stacked winner-first match rows with sorted names; pencil/trash icon buttons. SQL suites and headless runs (`e2e9` plus regressions) pass. Not yet committed or pushed.

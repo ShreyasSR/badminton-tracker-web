@@ -533,6 +533,44 @@ begin
   g := public.rename_game(t_sa, (g->'game'->>'id')::uuid, 'Soon renamed');
   assert g->'game'->>'title' = 'Soon renamed', 'upcoming games can be renamed';
 
+  -- voice_begin ---------------------------------------------------------------------------
+  g := public.create_game(t_a, 'Voice game', array[p1,p3,p4]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  r := public.voice_begin(t_a, gid);
+  assert jsonb_array_length(r->'players') = 3 and (r->>'remaining')::int = 29, 'owner admin gets the participants and 29 uses left';
+  assert (select count(*) from jsonb_array_elements(r->'players') e where e->>'user_id' is not null and e->>'name' is not null) = 3, 'players carry id and name';
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_1, gid), 'forbidden'), 'a player has no voice entry';
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_b, gid), 'forbidden'), 'an unrelated admin has no voice entry';
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', 'bogus-bogus-bogus-bogus', gid), 'unauthenticated'), 'needs a session';
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, gen_random_uuid()), 'not_found'), 'unknown game';
+  r := public.voice_begin(t_sa, gid);
+  assert jsonb_array_length(r->'players') = 3, 'super admin may use it on any game';
+  g := public.create_game(t_sa, 'Voice later', array[p1,p3]::uuid[], now() + interval '1 day');
+  update public.games set created_by = (select id from public.users where display_name = 'Ada') where id = (g->'game'->>'id')::uuid;
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, (g->'game'->>'id')::uuid), 'not_started'), 'not before the start (owner admin)';
+  assert (public.voice_begin(t_sa, (g->'game'->>'id')::uuid)->>'remaining')::int >= 0, 'super admin bypasses, like adding a match';
+  update public.games set starts_at = now() - interval '4 hours', ends_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' where id = gid;
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, gid), 'window_expired'), 'not after the entry window (owner)';
+  r := public.voice_begin(t_sa, gid);
+  assert (r->>'remaining')::int >= 0, 'super admin bypasses the window';
+  update public.games set status = 'closed', closed_at = now() where id = gid;
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, gid), 'game_closed'), 'not on a closed game';
+  -- daily limit
+  g := public.create_game(t_a, 'Voice limit', array[p1,p3]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  update public.app_config set value = '2'::jsonb where key = 'voice_daily_limit';
+  delete from public.voice_usage;
+  perform public.voice_begin(t_a, gid);
+  r := public.voice_begin(t_a, gid);
+  assert (r->>'remaining')::int = 0, 'second use leaves none';
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, gid), 'rate_limited'), 'third use is refused';
+  assert (select calls from public.voice_usage where day = (now() at time zone 'utc')::date and user_id = (select id from public.users where display_name = 'Ada')) = 2, 'refused calls are not counted';
+  update public.app_config set value = '30'::jsonb where key = 'voice_daily_limit';
+  insert into public.role_permissions (role, permission, scope) values ('player', 'voice_matches', 'participant');
+  assert (public.voice_begin(t_1, gid)->>'remaining')::int = 29, 'granting the permission to players works';
+  delete from public.role_permissions where role = 'player' and permission = 'voice_matches';
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_1, gid), 'forbidden'), 'and is refused again once revoked';
+
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges
           where routine_schema = 'public' and routine_name like 'app\_%' and routine_name <> 'app_pre_request' and grantee in ('anon', 'authenticated', 'PUBLIC')) = 0,

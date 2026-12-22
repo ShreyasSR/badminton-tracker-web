@@ -38,5 +38,13 @@
 - **Why**: a database never acts on its own; without a scheduled job a game would stay `open` forever after its window. pg_cron is available on the free tier.
 - **Operate**: `select * from cron.job_run_details order by start_time desc limit 5;` shows runs; `select cron.unschedule('auto-close-games');` turns it off.
 
+## D10: Voice entry via Supabase Edge Function
+- **Decision**: A Deno Edge Function `voice-match` holds the Gemini key (Supabase secret), checks the app session through the `voice_begin` RPC, and calls the Gemini Decisions API (`gemini-decision-2`).
+- **Why**: the site is static and public, so a key in the page would be copied. Edge Functions are on the free plan (500,000 invocations a month, 150 s request limit, 256 MB), same platform and CLI as the database, and the app's own login and permission model is reused.
+- **Why Decisions**: it answers typed questions (pick-one, yes/no) with calibrated probabilities and no output tokens, so extraction is seven pick-one questions plus a confidence check instead of free-text parsing.
+- **Gateway**: the function is deployed with `--no-verify-jwt` because the site uses a publishable key, not a JWT; authentication is the app session token. It calls PostgREST with an allowed `Origin` so the origin gate (D8) still applies.
+- **Limits**: daily per-user counter (`voice_daily_limit`); client timeout 10 s, server model timeout 8 s; recording capped at 10 s. Audio is not stored. Gemini free-tier content may be used by Google to improve products; use a paid key if that matters.
+- **Operate**: `supabase secrets set GEMINI_API_KEY=...`, `supabase functions deploy voice-match --no-verify-jwt`.
+
 ## D7: Spec Kit usage
 - **Decision**: Hand-authored Spec Kit layout (`.specify/memory/constitution.md`, `specs/001-badminton-tracker/*`). The `specify` CLI is not required. `specify init --here --integration <agent>` can be run later to add the slash commands without changing these files' structure.
