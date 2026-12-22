@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612222252">
+<link rel="stylesheet" href="assets/style.css?v=202612222254">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612222252"></script>
+<script src="assets/app.js?v=202612222254"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -716,7 +716,7 @@ async function finishVoice(id) {
   json.team_a.forEach(x => { sel[x.user_id] = 'A'; }); json.team_b.forEach(x => { sel[x.user_id] = 'B'; });
   Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], sa: String(json.score_a), sb: String(json.score_b), mstatus: 'completed', auto: false, err: '',
     vnote: json.uncertain && json.uncertain.length
-      ? {kind: 'warn', text: `Not sure about ${json.uncertain.map(k => VOICE_PARTS[k] || k).join(', ')}. Please check before adding.`}
+      ? {kind: 'warn', text: `Not sure about ${json.uncertain.map(k => VOICE_PARTS[k] || k).join(', ')}. Please verify before adding.`}
       : {kind: 'ok', text: 'Filled in from your voice. Verify, then tap Add match.'}, vuse: voiceUse(json.tokens)});
   render(); scrollErr(id);
 }
