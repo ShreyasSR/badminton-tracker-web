@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612221507">
+<link rel="stylesheet" href="assets/style.css?v=202612221617">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612221507"></script>
+<script src="assets/app.js?v=202612221617"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -232,6 +232,7 @@ function standingsSection(rows, a, p) {
 
 const ICON_EDIT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+const ICON_CLEAR = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M22 3H7c-.69 0-1.23.35-1.59.88L0 12l5.41 8.11c.36.53.9.89 1.59.89h15c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-3 12.59L17.59 17 14 13.41 10.41 17 9 15.59 12.59 12 9 8.41 10.41 7 14 10.59 17.59 7 19 8.41 15.41 12 19 15.59z"/></svg>';
 const ICON_REPEAT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>';
 const isEdited = m => new Date(m.updated_at) - new Date(m.created_at) > 500;
 function matchRow(m, canEdit, canDel, id, canHist, canScore, canRepeat) {
@@ -298,7 +299,7 @@ function matchForm(p, s) {
   const body = `<label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
     <p class="hint" style="margin:6px 0 12px">Switches to Completed when a score reaches 21. Live matches get +/− counters.</p>
     <div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="lbl" style="margin:0">Players</label>
-      ${s.editMatch ? '' : `<button class="sec sm" type="button" data-act="mlast" data-g="${g.id}" ${last ? `title="${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'disabled'}>${ICON_REPEAT} Repeat last</button>`}</div>
+      ${s.editMatch ? '' : `<div class="row" style="gap:8px"><button class="ibtn" type="button" data-act="mclear" data-g="${g.id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${g.id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
     <p class="mute" style="margin:0 0 10px">Tap a name: Team A → Team B → none. Each team has 1 or 2 players.</p>
     <div class="pgrid">${parts.map(x => `<button class="chip ${s.sel[x.user_id] || ''}" type="button" title="${esc(x.name)}" data-act="pick" data-g="${g.id}" data-u="${x.user_id}">${mark(x, g)}<span class="nm">${esc(x.name)}</span></button>`).join('')}</div>
     ${note ? `<p class="hint small" style="margin:8px 0 0">${esc(note)}</p>` : ''}
@@ -724,6 +725,7 @@ $('view').addEventListener('click', async e => {
 
   if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: []}); render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
+  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: ''}); render(); return; }
   if (act === 'mrepeat' || act === 'mlast') {
     const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
     if (!src) return;
