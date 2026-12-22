@@ -113,8 +113,14 @@ One row per batch; batches of a player do not overlap. Not part of `game_history
 ### game_players (additions)
 `no_show boolean not null default false`, `no_show_by uuid`, `no_show_at timestamptz`. An explicit admin mark; the automatic no-show after the game ends is computed, not stored. Not versioned.
 
+### games (additions, 2026-12-22)
+`backdated boolean not null default false`: true when the game was created with an end time already in the past. Its `expires_at` is `created time + backdate_entry_hours`.
+
+### app_config keys
+`allowed_origins`, `backdate_max_days` (365), `backdate_entry_hours` (24).
+
 ### New permissions
-`score_matches` (player: participant; admin: own, participant; super admin: all). `manage_presence` (admin: own; super admin: all).
+`backdate_games` (super admin: all; grant to admins with `insert into role_permissions values ('admin','backdate_games','all')`). `score_matches` (player: participant; admin: own, participant; super admin: all). `manage_presence` (admin: own; super admin: all).
 
 ## Version history
 

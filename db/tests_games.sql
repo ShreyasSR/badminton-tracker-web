@@ -143,7 +143,7 @@ begin
   assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_a, 'Future', array[p1,p3]::uuid[], ts), 'forbidden'), 'admin cannot schedule';
   assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_1, 'Future', array[p1,p3]::uuid[], ts), 'forbidden'), 'player cannot schedule';
   assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_sa, 'Future', array[p1,p3]::uuid[], now() + interval '8 days'), 'invalid_input'), 'more than 7 days ahead rejected';
-  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_sa, 'Future', array[p1,p3]::uuid[], now() - interval '1 hour'), 'invalid_input'), 'past start rejected';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L)', t_a, 'Future', array[p1,p3]::uuid[], now() - interval '1 hour'), 'forbidden'), 'a past start is refused without the backdate permission';
   g := public.create_game(t_sa, 'Future', array[p1,p3,p4]::uuid[], now() + interval '7 days' - interval '1 minute');
   assert (g->'game'->>'is_upcoming')::boolean and not (g->'game'->>'is_live')::boolean, '7 days ahead is accepted and upcoming';
   g := public.create_game(t_sa, 'Future', array[p1,p3,p4]::uuid[], ts);
@@ -454,6 +454,82 @@ begin
   assert (g->'game'->>'status') = 'open' and (g->'game'->>'ends_at')::timestamptz > now(), 'a super admin can still reopen an auto-closed game';
   assert not has_function_privilege('anon', 'public.app_auto_close_games()', 'execute'), 'anon cannot run the sweep';
   assert exists (select 1 from cron.job where jobname = 'auto-close-games' and schedule = '*/5 * * * *' and active), 'the 5-minute cron job is scheduled';
+
+  -- past (back-dated) games ---------------------------------------------------------------
+  ts := now() - interval '3 days';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L,%L)', t_a, 'Past', array[p1,p3]::uuid[], ts, ts + interval '2 hours'), 'forbidden'), 'admin cannot create a past game';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L,%L)', t_1, 'Past', array[p1,p3]::uuid[], ts, ts + interval '2 hours'), 'forbidden'), 'player cannot create a past game';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L,%L)', t_sa, 'Past', array[p1,p3]::uuid[], now() - interval '366 days', now() - interval '366 days' + interval '2 hours'), 'invalid_input'), 'more than a year back is refused';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L,%L)', t_sa, 'Past', array[p1,p3]::uuid[], ts, ts + interval '4 hours'), 'invalid_input'), 'the usual end-time limits still apply';
+  g := public.create_game(t_sa, 'Past', array[p1,p3,p4]::uuid[], ts, ts + interval '2 hours');
+  gid := (g->'game'->>'id')::uuid;
+  assert (g->'game'->>'backdated')::boolean, 'flagged as back-dated';
+  assert (g->'game'->>'starts_at')::timestamptz = ts and (g->'game'->>'ends_at')::timestamptz = ts + interval '2 hours', 'exact start and end kept';
+  assert (g->'game'->>'expires_at')::timestamptz between now() + interval '23 hours 59 minutes' and now() + interval '24 hours 1 minute', 'entries stay open for 24 hours';
+  assert (g->'game'->>'is_live')::boolean and (g->'game'->>'in_grace')::boolean, 'open for entries';
+  assert not exists (select 1 from jsonb_array_elements(public.get_live_games()) e where e->'game'->>'id' = gid::text), 'not on the public live list';
+  assert not exists (select 1 from jsonb_array_elements(public.get_live_games(t_sa)) e where e->'game'->>'id' = gid::text), 'not on the live list even for the owner (it is under My games)';
+  assert pg_temp.fails(format('select public.get_game(%L)', gid), 'not_found'), 'visitors cannot open it';
+  assert exists (select 1 from jsonb_array_elements(public.my_games(t_sa)) e where e->'game'->>'id' = gid::text), 'owner sees it in My games';
+  assert exists (select 1 from jsonb_array_elements(public.my_games(t_1)) e where e->'game'->>'id' = gid::text), 'participants see it in My games';
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'nobody is an automatic No-Show in a past game';
+  v := (g->'game'->>'version')::int;
+  g := public.add_match(t_sa, gid, array[p1]::uuid[], array[p3]::uuid[], 21, 14, v);
+  g := public.add_match(t_1, gid, array[p1,p4]::uuid[], array[p3]::uuid[], 12, 21, v + 1);
+  assert jsonb_array_length(g->'matches') = 2, 'matches can be entered into a past game (owner and participants)';
+  r := public.save_presence(t_sa, gid, p1, jsonb_build_array(jsonb_build_object('start', ts + interval '5 minutes', 'end', ts + interval '115 minutes')));
+  assert (select (e->>'present_seconds')::int from jsonb_array_elements(r->'players') e where e->>'name' = 'P1') = 6600, 'attendance times can be entered afterwards';
+  assert not (select (e->>'no_show')::boolean from jsonb_array_elements(r->'players') e where e->>'name' = 'P3'), 'still no automatic no-show';
+  -- the same action works for admins once the permission is granted (rolled back with the test)
+  insert into public.role_permissions (role, permission, scope) values ('admin', 'backdate_games', 'all');
+  g := public.create_game(t_a, 'Past by admin', array[p1,p3]::uuid[], ts, ts + interval '90 minutes');
+  assert (g->'game'->>'backdated')::boolean and (g->'game'->>'created_by_name') = 'Ada', 'admin can back-date after the permission is granted';
+  delete from public.role_permissions where role = 'admin' and permission = 'backdate_games';
+  assert pg_temp.fails(format('select public.create_game(%L,%L,%L,%L,%L)', t_a, 'Past', array[p1,p3]::uuid[], ts, ts + interval '2 hours'), 'forbidden'), 'and it is refused again once revoked';
+  -- a running game started earlier (end still ahead) is not back-dated
+  g := public.create_game(t_sa, 'Started earlier', array[p1,p3]::uuid[], now() - interval '1 hour', now() + interval '1 hour');
+  assert not (g->'game'->>'backdated')::boolean and (g->'game'->>'expires_at')::timestamptz = now() + interval '1 hour 30 minutes', 'started-earlier game is normal';
+  -- auto-close waits for the long window, then closes
+  update public.games set expires_at = now() - interval '29 minutes' where id = gid;
+  perform public.app_auto_close_games();
+  assert (select status from public.games where id = gid) = 'open', 'past game still open 29 minutes after its window';
+  update public.games set expires_at = now() - interval '31 minutes' where id = gid;
+  perform public.app_auto_close_games();
+  assert (select status from public.games where id = gid) = 'closed', 'past game closes 30 minutes after its entry window';
+
+  -- rename a game ----------------------------------------------------------------------------
+  g := public.create_game(t_a, 'Rename me', array[p1,p3]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  v := (g->'game'->>'version')::int;
+  g := public.rename_game(t_a, gid, '  Renamed by owner  ');
+  assert g->'game'->>'title' = 'Renamed by owner' and (g->'game'->>'version')::int = v + 1, 'owner admin renames a current game (trimmed), version bumped';
+  assert (select changes->'before'->>'title' = 'Rename me' and changes->'after'->>'title' = 'Renamed by owner' and actor_name = 'Ada' and action = 'game_updated' from public.game_history where game_id = gid and version = v + 1), 'history records before/after and who';
+  g := public.rename_game(t_a, gid, 'Renamed by owner');
+  assert (g->'game'->>'version')::int = v + 1, 'same title: no new version';
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_b, gid, 'Hijack'), 'forbidden'), 'another admin cannot rename';
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_1, gid, 'Hijack'), 'forbidden'), 'a player cannot rename';
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_a, gid, '   '), 'invalid_input'), 'empty title rejected';
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_a, gid, repeat('x', 61)), 'invalid_input'), 'title over 60 characters rejected';
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_a, gen_random_uuid(), 'x'), 'not_found'), 'unknown game';
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', 'bogus-bogus-bogus-bogus', gid, 'x'), 'unauthenticated'), 'needs a session';
+  g := public.rename_game(t_sa, gid, 'Renamed by super admin');
+  assert g->'game'->>'title' = 'Renamed by super admin', 'super admin renames any current game';
+  -- expired window: owner refused, super admin allowed
+  update public.games set starts_at = now() - interval '4 hours', ends_at = now() - interval '2 hours', expires_at = now() - interval '1 hour 30 minutes' where id = gid;
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_a, gid, 'Too late'), 'window_expired'), 'owner cannot rename once the entry window has passed';
+  g := public.rename_game(t_sa, gid, 'Fixed later by super admin');
+  assert g->'game'->>'title' = 'Fixed later by super admin', 'super admin can rename after the window';
+  -- closed game
+  g := public.create_game(t_a, 'Will close', array[p1,p3]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  g := public.close_game(t_a, gid, (g->'game'->>'version')::int);
+  assert pg_temp.fails(format('select public.rename_game(%L,%L,%L)', t_a, gid, 'Too late'), 'game_closed'), 'owner cannot rename a closed game';
+  g := public.rename_game(t_sa, gid, 'Closed but renamed');
+  assert g->'game'->>'title' = 'Closed but renamed' and g->'game'->>'status' = 'closed', 'super admin can rename a closed (past) game';
+  -- upcoming game
+  g := public.create_game(t_sa, 'Soon rename', array[p1,p3]::uuid[], now() + interval '1 day');
+  g := public.rename_game(t_sa, (g->'game'->>'id')::uuid, 'Soon renamed');
+  assert g->'game'->>'title' = 'Soon renamed', 'upcoming games can be renamed';
 
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges

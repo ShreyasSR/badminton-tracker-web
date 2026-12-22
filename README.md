@@ -30,3 +30,10 @@ To turn the gate off: `alter role authenticator reset pgrst.db_pre_request; noti
 ```bash
 sed -i '' "s/?v=[0-9]*/?v=$(date +%Y%m%d%H%M)/g" index.html admin.html
 ```
+
+## Letting admins create past games
+Past games are controlled by the `backdate_games` permission (super admin only by default). To allow admins:
+```sql
+insert into role_permissions (role, permission, scope) values ('admin', 'backdate_games', 'all');
+```
+To take it away again: `delete from role_permissions where role = 'admin' and permission = 'backdate_games';`. Limits live in `app_config`: `backdate_max_days` (default 365) and `backdate_entry_hours` (default 24). Users see the change after their next login.

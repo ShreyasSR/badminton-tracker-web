@@ -4,7 +4,7 @@ All functions are `SECURITY DEFINER`, `SET search_path = public`, and executable
 
 Errors are raised as `RAISE EXCEPTION` with a stable code in `MESSAGE`: `unauthenticated`, `forbidden`, `not_started`, `game_ended`, `not_found`, `invalid_input`, `username_taken`, `locked_out`, `window_expired`, `game_closed`, `version_conflict`, `last_super_admin`.
 
-Every game payload also carries `game.ends_at`, `game.in_grace`, `players[].attended`, and
+Every game payload also carries `game.backdated`, `game.ends_at`, `game.in_grace`, `players[].attended`, and
  `players[].here` (open presence batch), `players[].no_show` (explicit mark, or automatic once the game has ended with no batch) and `game.admins` `[{name, owner, user_id}]` (owner admin, then admins/super admins who are participants, then other active super admins; `user_id` removed in the public form).
 
 Mutating game RPCs take `p_expected_version int`, and return the game payload: `{game:{id,title,status,version,created_at,expires_at,closed_at,created_by,created_by_name,is_live,is_upcoming}, players:[{user_id,name}], matches:[{id,score_a,score_b,team_a:[{user_id,name}],team_b:[...],created_at,updated_at}], standings:[{user_id,name,played,won,lost,points_for,points_against,diff}]}`. Check order: not_found, forbidden, window/closed (skipped for super admin), then version_conflict. A no-op `update_game`/`set_game_players` returns the payload without bumping the version.
@@ -25,8 +25,9 @@ Mutating game RPCs take `p_expected_version int`, and return the game payload: `
 ## Games
 | function | permission (scope) | notes |
 |---|---|---|
-| `create_game(p_token, p_title, p_player_ids uuid[], p_starts_at timestamptz default null, p_ends_at timestamptz default null)` | add_games; schedule_games when `p_starts_at` is given | `starts_at` = now or `p_starts_at` (not in the past, at most 7 days ahead, else `invalid_input` detail `starts_at`); `expires_at = starts_at + 4h`; version 1, history `game_created` |
+| `create_game(p_token, p_title, p_player_ids uuid[], p_starts_at timestamptz default null, p_ends_at timestamptz default null)` (a start more than 5 minutes ago needs `backdate_games`; more than 5 minutes ahead needs `schedule_games`) | add_games; schedule_games when `p_starts_at` is given | `starts_at` = now or `p_starts_at` (not in the past, at most 7 days ahead, else `invalid_input` detail `starts_at`); `expires_at = starts_at + 4h`; version 1, history `game_created` |
 | `update_game(p_token, p_game_id, p_title, p_expected_version, p_ends_at default null)` | edit_games (own/all) | optional new end time: within `starts_at + 15 min .. + 3h30`; not in the past and not after the game ended (super admin exempt); also moves `expires_at`; recorded in history |
+| `rename_game(p_token, p_game_id, p_title)` | edit_games (own/all) | title only, no version check; non-super: game open and within the entry window (`game_closed` / `window_expired` otherwise); super admin: any time; versioned |
 | `set_game_players(p_token, p_game_id, p_player_ids, p_expected_version)` | edit_games (own/all) | cannot remove a player who has matches |
 | `close_game(p_token, p_game_id, p_expected_version)` | close_games (own/all) | |
 | `reopen_game(p_token, p_game_id, p_expected_version)` | edit_games (all) | super admin only; starts a fresh 4-hour window |

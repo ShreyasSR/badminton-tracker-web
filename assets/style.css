@@ -331,3 +331,9 @@ button.sec.danger:hover{box-shadow:inset 0 0 0 1px var(--bad);background:rgba(24
 .ibtn.armed{width:auto;padding:0 14px;border-radius:9999px;background:var(--bad);color:#000;font:700 12px/1 inherit;font-family:inherit;text-transform:uppercase;letter-spacing:1.2px}
 .m.m2 .lv-top{margin-bottom:8px}
 .m.m2.live .side2{border-top:0;padding:4px 0}
+
+/* ---------- Rename pencil next to the game title ---------- */
+h3.ttl{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+h3.ttl .ttl-t{min-width:0;overflow-wrap:anywhere}
+.ibtn.sm{width:30px;height:30px}
+.ibtn.sm svg{width:16px;height:16px}

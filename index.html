@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612221147">
+<link rel="stylesheet" href="assets/style.css?v=202612221301">
 </head>
 <body>
 <main>
@@ -15,19 +15,20 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612221147"></script>
+<script src="assets/app.js?v=202612221301"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
 let roleNames = ['player'];
 let att = {}, sigAtt = '';
 const REFRESH_MS = 60000;
+let focusR = null;
 let sigLive = '', sigMine = '', busy = false, armed = '', loginErr = '', loginUser = '', lastOk = null, focusQ = null;
 const ui = {};
 const G = id => ui[id] || (ui[id] = {
   exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'live', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: ''
+  mstatus: 'live', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, rn: false, rtitle: '', rerr: ''
 });
 
 const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});
@@ -56,6 +57,7 @@ const GEAR = '<svg class="gear" viewBox="0 0 64 64" width="16" height="16" role=
 const adminKeys = g => new Set((g.admins || []).map(a => a.user_id || a.name));
 const mark = (x, g) => adminKeys(g).has(pkey(x)) ? GEAR : '';
 const adminsHtml = g => (g.admins && g.admins.length) ? `<div class="admins mute small">${g.admins.length > 1 ? 'Admins' : 'Admin'}: ${g.admins.map(a => `<span class="adm-i" title="${a.owner ? 'Game owner' : 'Admin'}">${GEAR}${esc(a.name)}</span>`).join('')}</div>` : '';
+const dur = t => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const hm = sec => { const m = Math.round((sec || 0) / 60); return `${Math.floor(m / 60)}:${pad2(m % 60)}`; };
 const isAdminOf = p => !!me && hasIds(p) && (me.role === 'super_admin' || p.game.created_by === me.id);
 const canComplete = m => Math.max(m.score_a, m.score_b) >= 21 && Math.abs(m.score_a - m.score_b) >= 2;
@@ -229,8 +231,9 @@ function standingsSection(rows, a, p) {
 
 const ICON_EDIT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
 const ICON_TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+const ICON_REPEAT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>';
 const isEdited = m => new Date(m.updated_at) - new Date(m.created_at) > 500;
-function matchRow(m, canEdit, canDel, id, canHist, canScore) {
+function matchRow(m, canEdit, canDel, id, canHist, canScore, canRepeat) {
   const st = m.status || 'completed';
   const edited = isEdited(m);
   const histBtn = canHist && edited ? `<button class="ghost" data-act="mhist" data-g="${id}" data-m="${m.id}">History</button>` : '';
@@ -238,7 +241,8 @@ function matchRow(m, canEdit, canDel, id, canHist, canScore) {
   const delBtn = canDel ? (armed === 'delm:' + m.id
     ? `<button class="ibtn armed" type="button" aria-label="Confirm delete" data-act="delm" data-g="${id}" data-m="${m.id}">Confirm</button>`
     : `<button class="ibtn danger" type="button" title="Delete match" aria-label="Delete match" data-act="delm" data-g="${id}" data-m="${m.id}">${ICON_TRASH}</button>`) : '';
-  const icons = (editBtn || delBtn) ? `<div class="macts">${editBtn}${delBtn}</div>` : '';
+  const repBtn = canRepeat ? `<button class="ibtn" type="button" title="Repeat this match" aria-label="Repeat match" data-act="mrepeat" data-g="${id}" data-m="${m.id}">${ICON_REPEAT}</button>` : '';
+  const icons = (repBtn || editBtn || delBtn) ? `<div class="macts">${repBtn}${editBtn}${delBtn}</div>` : '';
   const A = esc(names(m.team_a)), B = esc(names(m.team_b));
   const when = `<span class="mute small">${fmt(m.created_at)}${edited ? ` · <span class="edited">edited ${fmt(m.updated_at)}</span>` : ''}</span>`;
   const side = (cls, label, right) => `<div class="side2 ${cls}"><span class="tn">${label}</span>${right}</div>`;
@@ -266,13 +270,13 @@ function matchRow(m, canEdit, canDel, id, canHist, canScore) {
     <div class="mfoot">${when}<div class="macts">${histBtn}${icons}</div></div></div>`;
 }
 
-function matchesSection(p, s, canEditM, canDelM, canHist, canScore) {
+function matchesSection(p, s, canEditM, canDelM, canHist, canScore, canRepeat) {
   const g = p.game, f = s.f;
   const rank = {live: 0, scheduled: 1, completed: 2};
   const all = [...p.matches].reverse().sort((x, y) => (rank[x.status || 'completed'] - rank[y.status || 'completed'])), list = all.filter(m => matchFilter(m, f));
   const extra = `<button class="ghost ${f || s.fo ? 'act' : ''}" data-act="fopen" data-g="${g.id}">Filter${f ? ' · 1' : ''}</button>`;
   const active = f ? `<div class="af"><span>${f.k === 'p' ? 'Player' : 'Pair'}: <b>${esc(f.label)}</b></span><button class="ghost" data-act="fclear" data-g="${g.id}">Clear</button></div>` : '';
-  const rows = list.length ? list.map(m => matchRow(m, canEditM, canDelM, g.id, canHist, canScore)).join('') :
+  const rows = list.length ? list.map(m => matchRow(m, canEditM, canDelM, g.id, canHist, canScore, canRepeat)).join('') :
     `<div class="pad mute">${f ? 'No matches for this filter.' : 'No matches yet.'}</div>`;
   return section('Matches', {count: f ? `${list.length} of ${all.length}` : all.length, extra,
     body: `${s.fo ? filterDrawer(p, s) : ''}${active}<div class="sec-body flush"><div class="scroll">${rows}</div></div>`});
@@ -280,18 +284,20 @@ function matchesSection(p, s, canEditM, canDelM, canHist, canScore) {
 
 function matchForm(p, s) {
   const g = p.game;
+  const last = p.matches.length ? p.matches[p.matches.length - 1] : null;
   const keep = new Set(s.keep || []);
   const ended = g.status === 'closed' || Date.now() >= new Date(g.ends_at);
-  const pickable = x => ended ? (x.attended && !x.no_show) : x.here;
+  const pickable = x => g.backdated ? true : ended ? (x.attended && !x.no_show) : x.here;
   const parts = p.players.filter(x => x.user_id && (pickable(x) || keep.has(x.user_id)));
   const notAll = p.players.some(x => x.user_id && !pickable(x));
-  const note = ended ? `The game has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
+  const note = g.backdated ? 'Past game: every participant is listed.' : ended ? `The game has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
     : !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
   const A = parts.filter(x => s.sel[x.user_id] === 'A'), B = parts.filter(x => s.sel[x.user_id] === 'B');
   const seg = ['scheduled', 'live', 'completed'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${g.id}" data-s="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
   const body = `<label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
     <p class="hint" style="margin:6px 0 12px">Switches to Completed when a score reaches 21. Live matches get +/− counters.</p>
-    <label class="lbl">Players</label>
+    <div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="lbl" style="margin:0">Players</label>
+      ${s.editMatch ? '' : `<button class="sec sm" type="button" data-act="mlast" data-g="${g.id}" ${last ? `title="${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'disabled'}>${ICON_REPEAT} Repeat last</button>`}</div>
     <p class="mute" style="margin:0 0 10px">Tap a name: Team A → Team B → none. Each team has 1 or 2 players.</p>
     <div class="pgrid">${parts.map(x => `<button class="chip ${s.sel[x.user_id] || ''}" type="button" title="${esc(x.name)}" data-act="pick" data-g="${g.id}" data-u="${x.user_id}">${mark(x, g)}<span class="nm">${esc(x.name)}</span></button>`).join('')}</div>
     ${note ? `<p class="hint small" style="margin:8px 0 0">${esc(note)}</p>` : ''}
@@ -412,12 +418,16 @@ function card(p, where) {
   const canHist = !!me && full && (isPart || isOwner || isSuper);
   const canScore = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'score_matches');
   const adminOf = isAdminOf(p);
+  const canRename = !!me && full && (isSuper || (isOwner && g.status === 'open' && (g.is_live || upcoming)));
   const exp = s.exp !== undefined ? s.exp : where === 'live';
-  const badge = g.in_grace ? `<span class="badge warn">Ended · entries close in ${mins(g.expires_at)}m</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
+  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past game · entries close in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
     `<span class="badge off">${g.status === 'closed' ? 'Closed' : 'Ended'}</span>`;
   const sub = [`${upcoming ? 'starts ' : ''}${fmt(g.starts_at)} – ${fmtT(g.ends_at)}`, `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
-  let h = `<div class="card" data-card="${g.id}"><div class="game-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3>${esc(g.title)}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
+  let h = `<div class="card" data-card="${g.id}"><div class="game-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(g.title)}</span>${canRename ? `<button class="ibtn sm" type="button" title="Rename game" aria-label="Rename game" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
+  if (s.rn && canRename) h += section('Rename game', {body: `<div class="sec-body"><label class="lbl">Game title</label><input type="text" maxlength="60" data-in="rtitle" data-g="${g.id}" value="${esc(s.rtitle)}" autocomplete="off">
+    <p class="err form-err" role="alert" style="margin:8px 0 0">${esc(s.rerr)}</p>
+    ${footer(`<button class="sec" type="button" data-act="rn_cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="rn_save" data-g="${g.id}">Save</button>`)}</div>`});
   if (exp) {
     const acts = [];
     if (canAdd && s.mode !== 'match') acts.push(`<button class="pri" data-act="add" data-g="${g.id}">Add match</button>`);
@@ -437,7 +447,7 @@ function card(p, where) {
     } else {
       if (adminOf && att[g.id]) h += attendanceSection(p, s, att[g.id], g.is_live || isSuper);
       h += standingsSection(p.standings, adminOf ? att[g.id] : null, p);
-      h += matchesSection(p, s, canEditM, canDelM, canHist, canScore);
+      h += matchesSection(p, s, canEditM, canDelM, canHist, canScore, canAdd);
     }
   }
   h += `<p class="err">${s.mode === 'match' || s.mode === 'edit' ? '' : esc(s.err)}</p></div>`;
@@ -445,33 +455,39 @@ function card(p, where) {
 }
 
 function renderLive() {
-  const now = live.filter(p => p.game.is_live);
+  const now = live.filter(p => p.game.is_live && !p.game.backdated);
   const soon = live.filter(p => p.game.is_upcoming).sort((a, b) => new Date(a.game.starts_at) - new Date(b.game.starts_at));
   if (!now.length && !soon.length) return '<div class="empty"><b>No live games right now</b>Games appear here while they run and for 30 minutes after they end.</div>';
   return (now.length ? now.map(p => card(p, 'live')).join('') : '<div class="empty"><b>Nothing live right now</b></div>') +
     (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p, 'live')).join('')}` : '');
 }
 function renderMine() {
-  const done = mineList.filter(p => !p.game.is_live && !p.game.is_upcoming);
+  const done = mineList.filter(p => !(p.game.is_live && !p.game.backdated) && !p.game.is_upcoming);
   return done.length ? done.map(p => card(p, 'mine')).join('') :
     '<div class="empty"><b>No finished games yet</b>Games you played in show up here once they end.</div>';
 }
 function renderNew() {
   const s = G('__new');
   if (s.title === '') s.title = 'Badminton ' + new Date().toLocaleDateString([], {month: 'short', day: 'numeric'});
-  const canSched = can(me, 'schedule_games');
-  const sched = canSched ? `<div class="field"><label class="check"><input type="checkbox" data-act="tsched" ${s.sched ? 'checked' : ''}> Schedule for later (up to 7 days ahead)</label>
-    ${s.sched ? `<input type="datetime-local" style="margin-top:8px" data-in="start" min="${localInput(new Date())}" max="${localInput(new Date(Date.now() + 7 * 864e5))}" value="${esc(s.start)}">` : ''}</div>` : '';
-  const base = s.sched && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
+  const canLater = can(me, 'schedule_games'), canPast = can(me, 'backdate_games');
+  const mode = s.past ? 'past' : s.sched ? 'later' : 'now';
+  const seg = (canLater || canPast) ? `<div class="field"><label class="lbl">When</label><div class="seg" data-wseg>
+      <button type="button" class="${mode === 'now' ? 'on' : ''}" data-act="wmode" data-w="now">Start now</button>
+      ${canLater ? `<button type="button" class="${mode === 'later' ? 'on' : ''}" data-act="wmode" data-w="later">Schedule</button>` : ''}
+      ${canPast ? `<button type="button" class="${mode === 'past' ? 'on' : ''}" data-act="wmode" data-w="past">Past game</button>` : ''}</div>
+    ${mode !== 'now' ? `<label class="lbl" style="margin-top:12px">Starts at</label><input type="datetime-local" data-in="start" min="${mode === 'past' ? localInput(new Date(Date.now() - 365 * 864e5)) : localInput(new Date())}" max="${mode === 'past' ? localInput(new Date()) : localInput(new Date(Date.now() + 7 * 864e5))}" value="${esc(s.start)}">` : ''}</div>` : '';
+  const base = mode !== 'now' && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
   if (!s.end) s.end = localInput(new Date(base.getTime() + 120 * 60000));
-  const details = `<div class="field"><label class="lbl">Title</label><input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="__new" value="${esc(s.title)}"></div>${sched}
+  const hint = mode === 'past' ? 'A past game is filled in afterwards: it stays open for entries for 24 hours after you create it, everyone who played is listed, and attendance times can be entered with Edit times. It does not show on the Live tab.'
+    : `${mode === 'later' ? 'The game starts at the start time. ' : 'The game starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.`;
+  const details = `<div class="field"><label class="lbl">Title</label><input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="__new" value="${esc(s.title)}"></div>${seg}
     <div class="field"><label class="lbl">Ends at</label><input type="datetime-local" data-in="end" data-g="__new" min="${localInput(new Date(base.getTime() + 15 * 60000))}" max="${localInput(new Date(base.getTime() + 210 * 60000))}" value="${esc(s.end)}"></div>
-    <p class="hint">${s.sched ? 'The game starts at the start time. ' : 'The game starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.</p>`;
+    <p class="hint">${hint}</p>`;
   return `<div class="card"><h2>New game</h2>
     ${section('Details', {body: `<div class="sec-body">${details}</div>`})}
     ${section('Players', {body: `<div class="sec-body">${pickerHtml('__new')}</div>`})}
     <p class="err">${esc(s.err)}</p>
-    ${footer('', `<button class="pri" type="button" data-act="create">${s.sched ? 'Schedule game' : 'Start game'}</button>`)}</div>`;
+    ${footer('', `<button class="pri" type="button" data-act="create">${mode === 'later' ? 'Schedule game' : mode === 'past' ? 'Add past game' : 'Start game'}</button>`)}</div>`;
 }
 function passcodeForm() {
   const pw = G('__pw');
@@ -528,6 +544,11 @@ function render() {
   $('view').innerHTML = tab === 'live' ? renderLive() : tab === 'mine' ? renderMine() : tab === 'new' ? renderNew() : renderAccount();
   if (tab === 'account' && !me) bindLogin();
   if (tab === 'account' && me) bindPasscode();
+  if (focusR) {
+    const el = document.querySelector(`[data-in="rtitle"][data-g="${focusR}"]`);
+    if (el) { el.focus(); el.select(); }
+    focusR = null;
+  }
   if (focusQ) {
     const el = document.querySelector(`[data-in="q"][data-g="${focusQ}"]`);
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
@@ -576,6 +597,19 @@ async function run(id, fn) {
   if (s.err) scrollErr(id);
 }
 const ver = id => gameById(id).game.version;
+async function saveRename(id) {
+  const s = G(id);
+  if (!s.rtitle.trim() || s.rtitle.trim().length > 60) { s.rerr = INPUT_FIELDS.title; focusR = id; render(); return; }
+  busy = true;
+  try { await rpc('rename_game', {p_game_id: id, p_title: s.rtitle}); s.rn = false; s.rerr = ''; await refresh({mine: true}); }
+  catch (e) {
+    s.rerr = e.message;
+    if (e.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = e.message; }
+    else if (['game_closed', 'window_expired', 'forbidden'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
+  }
+  busy = false;
+  render();
+}
 function scrollErr(id) { const c = document.querySelector(`[data-card="${id}"] .form-err`); if (c && c.scrollIntoView) c.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 function paintSeg(id) {
   const s = G(id);
@@ -630,6 +664,10 @@ $('view').addEventListener('input', e => {
   if (k === 'fq') { const box = document.querySelector(`[data-fres="${t.dataset.g}"]`); if (box) box.innerHTML = filterListHtml(t.dataset.g); }
 });
 $('view').addEventListener('keydown', e => {
+  if (e.target.dataset && e.target.dataset.in === 'rtitle') {
+    if (e.key === 'Enter') { e.preventDefault(); saveRename(e.target.dataset.g); return; }
+    if (e.key === 'Escape') { const s = G(e.target.dataset.g); s.rn = false; s.rerr = ''; render(); return; }
+  }
   if (e.key === 'Enter' && e.target.dataset && e.target.dataset.in === 'q') {
     e.preventDefault();
     const id = e.target.dataset.g, first = searchResults(id)[0];
@@ -663,6 +701,18 @@ $('view').addEventListener('click', async e => {
   const s = id ? G(id) : null;
   const p = id && id !== '__new' ? gameById(id) : null;
 
+  if (act === 'rn_open') { Object.assign(s, {rn: true, rtitle: p.game.title, rerr: ''}); focusR = id; render(); return; }
+  if (act === 'rn_cancel') { s.rn = false; s.rerr = ''; render(); return; }
+  if (act === 'rn_save') { await saveRename(id); return; }
+  if (act === 'wmode') {
+    const n = G('__new'), w2 = b.dataset.w;
+    n.sched = w2 === 'later'; n.past = w2 === 'past';
+    if (w2 === 'later') { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); n.start = localInput(d); }
+    else if (w2 === 'past') { const d = new Date(Date.now() - 3 * 36e5); d.setMinutes(0, 0, 0); n.start = localInput(d); }
+    else n.start = '';
+    if (!n.endTouched) n.end = '';
+    render(); return;
+  }
   if (act === 'logout') { delete ui['__pw']; att = {}; sigAtt = ''; await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
   if (act === 'toggle') {
     const cur = s.exp !== undefined ? s.exp : b.dataset.where === 'live'; s.exp = !cur; render();
@@ -673,6 +723,17 @@ $('view').addEventListener('click', async e => {
 
   if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'live', auto: false, keep: []}); render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
+  if (act === 'mrepeat' || act === 'mlast') {
+    const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
+    if (!src) return;
+    const sel = {};
+    src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
+    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'live', auto: false, keep: Object.keys(sel)});
+    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: ''});
+    render();
+    if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+    return;
+  }
   if (act === 'editm') {
     const mm = p.matches.find(x => x.id === m);
     const sel = {}; mm.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); mm.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
@@ -840,15 +901,22 @@ $('view').addEventListener('click', async e => {
       if (!n.start || isNaN(d) || d < Date.now() - 60000 || d > Date.now() + 7 * 864e5) { n.err = INPUT_FIELDS.starts_at; render(); return; }
       args.p_starts_at = d.toISOString();
     }
-    const base2 = n.sched ? new Date(n.start) : new Date();
+    if (n.past) {
+      const d = new Date(n.start);
+      if (!n.start || isNaN(d) || d > Date.now() - 5 * 60000 || d < Date.now() - 365 * 864e5) { n.err = INPUT_FIELDS.starts_at_past; render(); return; }
+      args.p_starts_at = d.toISOString();
+    }
+    const base2 = (n.sched || n.past) ? new Date(n.start) : new Date();
     const endD = new Date(n.end);
     if (!n.end || isNaN(endD) || endD < new Date(base2.getTime() + 14.9 * 60000) || endD > new Date(base2.getTime() + 210.1 * 60000)) { n.err = INPUT_FIELDS.ends_at; render(); return; }
     args.p_ends_at = endD.toISOString();
     n.err = ''; busy = true;
     try {
-      await rpc('create_game', args);
-      Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, start: '', end: '', endTouched: false});
-      tab = 'live'; await refresh({mine: true});
+      const made = await rpc('create_game', args);
+      const wasPast = !!made.game.backdated;
+      Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
+      if (wasPast) { G(made.game.id).exp = true; tab = 'mine'; } else tab = 'live';
+      await refresh({mine: true});
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
     busy = false; render(); return;
   }
@@ -859,7 +927,7 @@ function canRerender() {
   if (tab !== 'live' && tab !== 'mine') return false;
   const a = document.activeElement;
   if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return false;
-  return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit' || s.fo || s.attEdit);
+  return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit' || s.fo || s.attEdit || s.rn);
 }
 async function poll() {
   if (document.hidden || busy) return;

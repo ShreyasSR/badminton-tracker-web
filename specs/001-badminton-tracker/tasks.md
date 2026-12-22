@@ -97,7 +97,20 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T162 UI: vertical match rows (winner on top, grey loser), sorted names everywhere, pencil/trash icon buttons
 - [x] T163 Update headless tests and re-run all suites
 
+## Phase 17: Past games and repeat matches (2026-12-22)
+- [x] T170 Migration 23: `backdated`, `backdate_games`, config limits, create_game for the past, exclusions from public reads, auto-close keyed to the entry window (+ tests, incl. granting the permission to admin)
+- [x] T171 UI: New game start mode (Now / Later / Past) for permitted users; past games under My games
+- [x] T172 UI: repeat icon on every match; Repeat last in the Add match form
+- [x] T173 Headless tests and regression runs
+
+## Phase 18: Rename games (2026-12-22)
+- [x] T180 Migration 24: `rename_game` (+ tests)
+- [x] T181 UI: pencil next to the title with an inline editor, for owner admin (current games) and super admin (any game)
+- [x] T182 Headless test and regression runs
+
 ## Change Log
+- 2026-12-22: Phase 18 done (migration 24 + UI): `rename_game` and a pencil next to the game title (owner admin for current games, super admin for any game). SQL suites and headless runs (`e2e11` plus regressions) pass. Not yet committed or pushed.
+- 2026-12-22: Phase 17 done (migration 23 + UI): past games behind `backdate_games`, repeat icon on every match, Repeat last in Add match, auto-close keyed to the entry window. SQL suites and headless runs (`e2e10` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-21: Phase 16 done: `app_auto_close_games` + pg_cron job every 5 minutes (migration 22; history actor "System"); stacked winner-first match rows with sorted names; pencil/trash icon buttons. SQL suites and headless runs (`e2e9` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-20: Picker: already-added players are shown as "Already added" (not hidden); add-new offered only when nothing matches (FR-046). Headless tests pass. Not yet committed.
 - 2026-12-20: Phase 15 done (migration 20 + UI): game end time, 30-minute entry grace, automatic check-out, `game_ended`; real PlayZone game set to end 20:00 IST 19 Dec with all 12 batches ended then. SQL suites and headless runs (`e2e7`) pass. Not yet committed or pushed.

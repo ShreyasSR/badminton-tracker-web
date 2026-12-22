@@ -38,6 +38,7 @@ const INPUT_FIELDS = {
   batches: 'Check the times: each batch needs an end after its start, batches cannot overlap, and only the last one can be open.',
   starts_at: 'Pick a start time from now up to 7 days ahead.',
   ends_at: 'The end time must be between 15 minutes and 3.5 hours after the start.',
+  starts_at_past: 'Pick a start time in the past (at most a year back).',
   expected_version: 'Please refresh and try again.'
 };
 

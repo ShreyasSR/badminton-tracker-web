@@ -156,6 +156,32 @@ A game has an end time. Matches can still be added for 30 minutes after it. When
 5. **Given** I am the owner or super admin and the game is still running, **When** I change the end time in Edit game, **Then** it is versioned in History; a super admin may also correct it afterwards.
 6. **Given** the PlayZone game of 19 Dec, **Then** its end time is 20:00 IST and all attendance batches end at 20:00 IST.
 
+### User Story 18 - Past games (Priority: P2)
+A super admin can create a game that already happened by choosing its start and end time, then fill in its matches afterwards. The ability is a permission (`backdate_games`), so it can be given to admins later without code changes.
+
+**Acceptance Scenarios**
+1. **Given** I am a super admin, **When** I choose "Past game" with start 3 days ago 18:00 and end 20:00, **Then** the game is created with those times and stays open for entries for 24 hours.
+2. **Given** I am an admin without the permission, **Then** past start times are refused; **When** `backdate_games` is granted to the admin role, **Then** the same action works.
+3. **Given** a past game, **Then** it does not appear on the public Live tab, appears under My games for its participants, owner and super admins, and its match form lists all participants (nobody could have checked in).
+4. **Given** a start more than a year in the past, **Then** it is refused.
+
+### User Story 19 - Repeat matches quickly (Priority: P2)
+Groups often replay the same combination. Every match has a repeat button that opens "Add match" with the same teams pre-selected, and the form has a "Repeat last" button.
+
+**Acceptance Scenarios**
+1. **Given** a match with A & B against C & D, **When** I tap the repeat (curved arrow) icon on it, **Then** Add match opens with A & B on Team A and C & D on Team B, scores empty.
+2. **Given** the Add match form, **When** I tap "Repeat last", **Then** the teams of the game's most recent match are selected.
+3. **Given** the game has no matches yet, **Then** "Repeat last" is disabled.
+
+### User Story 20 - Rename a game (Priority: P2)
+The owner admin can rename a current game, and a super admin can rename any game, including finished and past ones, with a quick pencil on the game card.
+
+**Acceptance Scenarios**
+1. **Given** I am the owner admin of a running, upcoming or in-grace game, **When** I tap the pencil next to its title and save, **Then** the title changes and History shows "Renamed game" with before → after.
+2. **Given** a game that is closed or whose entry window has ended, **Then** the owner admin has no pencil and the server refuses; **Then** a super admin does have it and can rename it.
+3. **Given** another admin who does not own the game, or a player, **Then** there is no pencil and the server refuses.
+4. **Given** an empty title or one longer than 60 characters, **Then** it is rejected and the form stays open with the message.
+
 ### Edge Cases
 - Window expires mid-edit: the write fails with `window_expired`.
 - Deleting a user who has match history: their matches remain, shown by the stored display name (FK `ON DELETE SET NULL` plus `display_name` snapshot).
@@ -212,9 +238,14 @@ A game has an end time. Matches can still be added for 30 minutes after it. When
 - **FR-044**: The game header MUST show the end time; the badge counts down to the end, then shows "Ended · entries close in N m" during grace.
 - **FR-045**: Data fix (migration 20): the existing game "PlayZone Sahakarnagar - Saturday 6-8pm" gets `ends_at` = 2026-12-19 20:00 IST and every one of its attendance batches ends at that time. For any other game that already ended, open batches are closed at its end.
 - **FR-046**: In the player picker, a search result for someone who is already selected for the game MUST still be shown, marked "Already added" and not selectable; "Add as new user" is offered only when nothing matches at all. Pressing Enter adds the first player who can still be added.
-- **FR-047**: Every game still open one hour after its end time (`now() >= ends_at + 1 hour`) MUST be closed automatically by a scheduled job (`pg_cron`, every 5 minutes, function `app_auto_close_games`): `status='closed'`, `closed_at = ends_at + 1 hour`, open attendance batches end at `ends_at`, the version is bumped and a `game_closed` history entry is written by the actor "System" with `after.auto = true`. The job is idempotent, never touches closed games, and a closed game can still be reopened by a super admin. So an open game is at most about 65 minutes past its end.
+- **FR-047**: Every game still open 30 minutes after its entry window closed (`now() >= expires_at + 30 minutes`; for a normal game that is one hour after its end time) MUST be closed automatically by a scheduled job (`pg_cron`, every 5 minutes, function `app_auto_close_games`): `status='closed'`, `closed_at = ends_at + 1 hour`, open attendance batches end at `ends_at`, the version is bumped and a `game_closed` history entry is written by the actor "System" with `after.auto = true`. The job is idempotent, never touches closed games, and a closed game can still be reopened by a super admin. So an open game is at most about 65 minutes past its end.
 - **FR-048**: A match is shown as two stacked rows, each `names | score`, separated by a vertical rule. For a completed match the winner is the top row in bolder white text and the loser is the bottom row in lighter grey text, independent of which side was Team A or B. A live match keeps its entry order and emphasises the side that is ahead. Player names inside a side are always sorted alphabetically (A & B, never B & A) everywhere names are displayed.
 - **FR-049**: Edit and Delete on a match are icon buttons (pencil, trash) on the right of the row, with tooltips and accessible labels; Delete asks for a second tap ("Confirm"). Visible text for screen readers keeps the score (for example "21 – 15").
+- **FR-050**: `create_game` accepts a start time in the past only for users with `backdate_games` (super admin; grantable to `admin` by inserting a `role_permissions` row). The start may be at most `app_config.backdate_max_days` (default 365) days back; the end follows the usual limits (15 min to 3h30 after the start). A game whose end is already in the past is **back-dated**: `games.backdated = true`, `expires_at = now() + app_config.backdate_entry_hours` (default 24 h) so matches can be entered, and it is closed automatically 30 minutes after that window.
+- **FR-051**: Back-dated games are excluded from `get_live_games` and from `get_game` for visitors (they are not live), appear in `my_games`, never produce automatic No-Show marks, and the match form lists every participant. Attendance times can still be entered with Edit times.
+- **FR-052**: Every match row has a repeat button (curved-arrow icon) for users who can add matches. It opens Add match with the same Team A / Team B selected, empty scores, and those players selectable even if not currently checked in.
+- **FR-053**: The Add match form has a "Repeat last" button that selects the teams of the game's most recent match (any state); it is disabled when the game has no matches. It does not pre-fill automatically.
+- **FR-054**: `rename_game(p_token, p_game_id, p_title)` changes only the title, needs `edit_games` on the game, does not require `expected_version`, and is versioned (`game_updated`, before/after title). Non-super users can rename only while the game is open and inside its entry window; a super admin may rename at any time, including closed and past games. The card shows a pencil next to the title for exactly those users; renaming is also still possible inside Edit game.
 - **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
@@ -237,6 +268,8 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-22: Quick rename of a game's title on the card (FR-054): owner admin for current games, super admin for any game.
+- 2026-12-22: Past (back-dated) games behind the `backdate_games` permission (FR-050, FR-051); repeat match and Repeat last (FR-052, FR-053); auto-close now keys off the entry window (FR-047).
 - 2026-12-21: Auto-close one hour after the end (FR-047); vertical winner-first match rows with alphabetically sorted names (FR-048); pencil and trash icon buttons (FR-049).
 - 2026-12-20: Picker shows already-added players as "Already added" instead of hiding them (FR-046).
 - 2026-12-20: Game end time with a 30-minute entry grace period and automatic check-out (FR-040..FR-045). Default duration 2 h (was a fixed 4 h window); window stays at most 4 h.
