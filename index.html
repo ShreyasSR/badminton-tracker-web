@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612221446">
+<link rel="stylesheet" href="assets/style.css?v=202612221507">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612221446"></script>
+<script src="assets/app.js?v=202612221507"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -28,7 +28,7 @@ const ui = {};
 const G = id => ui[id] || (ui[id] = {
   exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'live', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, rn: false, rtitle: '', rerr: ''
+  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, rn: false, rtitle: '', rerr: ''
 });
 
 const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});
@@ -722,14 +722,14 @@ $('view').addEventListener('click', async e => {
   }
   if (act === 'cancel') { s.mode = null; s.err = ''; render(); return; }
 
-  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'live', auto: false, keep: []}); render(); return; }
+  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: []}); render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
   if (act === 'mrepeat' || act === 'mlast') {
     const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
     if (!src) return;
     const sel = {};
     src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
-    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'live', auto: false, keep: Object.keys(sel)});
+    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel)});
     else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: ''});
     render();
     if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }

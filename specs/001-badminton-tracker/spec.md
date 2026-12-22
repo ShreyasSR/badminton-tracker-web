@@ -269,6 +269,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-22: Add match now opens on "Completed" by default (Live and Scheduled stay one tap away); the existing past game was backfilled with start-to-end attendance.
 - 2026-12-22: Back-dated games auto check everyone in at the start and out at the end (FR-055); long badges wrap instead of squeezing the title on phones.
 - 2026-12-22: Quick rename of a game's title on the card (FR-054): owner admin for current games, super admin for any game.
 - 2026-12-22: Past (back-dated) games behind the `backdate_games` permission (FR-050, FR-051); repeat match and Repeat last (FR-052, FR-053); auto-close now keys off the entry window (FR-047).

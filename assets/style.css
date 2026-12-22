@@ -342,3 +342,8 @@ h3.ttl .ttl-t{min-width:0;overflow-wrap:anywhere}
 .game-head{flex-wrap:wrap}
 .game-head .grow{flex:1 1 200px;min-width:0}
 .game-head > .badge{white-space:normal;max-width:100%;letter-spacing:.5px}
+
+/* Keep the rename pencil on the same line as the end of the title */
+h3.ttl{display:block}
+h3.ttl .ttl-t{display:inline}
+h3.ttl .ibtn.sm{display:inline-flex;vertical-align:middle;margin-left:6px}
