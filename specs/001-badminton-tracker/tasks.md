@@ -91,7 +91,14 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T152 UI: attendance after end (Checked out), match form lists attendees during grace
 - [x] T153 Verify the backfill on the real game and re-run all suites
 
+## Phase 16: Auto-close and match rows (2026-12-21)
+- [x] T160 Migration 22: `pg_cron` job, `app_auto_close_games`, "System" actor in history (+ tests)
+- [x] T161 UI: history wording for automatic close
+- [x] T162 UI: vertical match rows (winner on top, grey loser), sorted names everywhere, pencil/trash icon buttons
+- [x] T163 Update headless tests and re-run all suites
+
 ## Change Log
+- 2026-12-21: Phase 16 done: `app_auto_close_games` + pg_cron job every 5 minutes (migration 22; history actor "System"); stacked winner-first match rows with sorted names; pencil/trash icon buttons. SQL suites and headless runs (`e2e9` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-20: Picker: already-added players are shown as "Already added" (not hidden); add-new offered only when nothing matches (FR-046). Headless tests pass. Not yet committed.
 - 2026-12-20: Phase 15 done (migration 20 + UI): game end time, 30-minute entry grace, automatic check-out, `game_ended`; real PlayZone game set to end 20:00 IST 19 Dec with all 12 batches ended then. SQL suites and headless runs (`e2e7`) pass. Not yet committed or pushed.
 - 2026-12-19: Admin Users card: removed the gap (blank err/ok lines), added search (name, username, role). Headless test passes. Not yet committed.

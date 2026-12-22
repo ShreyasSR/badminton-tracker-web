@@ -425,6 +425,36 @@ begin
   assert (select count(*) from public.game_presence where game_id = gid and end_at is null) = 0, 'old batches stay finished after reopening';
   assert not (select (e->>'here')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'nobody is automatically here after a reopen';
 
+  -- automatic close one hour after the end ------------------------------------------------
+  g := public.create_game(t_a, 'AutoA', array[p1,p3]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  r := public.check_in(t_a, gid, array[p1]::uuid[]);
+  update public.games set starts_at = now() - interval '3 hours', ends_at = now() - interval '59 minutes', expires_at = now() - interval '29 minutes' where id = gid;
+  perform public.app_auto_close_games();
+  assert (select status from public.games where id = gid) = 'open', 'still open 59 minutes after the end';
+  update public.games set ends_at = now() - interval '61 minutes', expires_at = now() - interval '31 minutes' where id = gid;
+  update public.game_presence set start_at = now() - interval '2 hours' where game_id = gid;
+  v := (select version from public.games where id = gid);
+  n := public.app_auto_close_games();
+  assert n >= 1, 'the sweep closed at least this game';
+  assert (select status from public.games where id = gid) = 'closed', 'closed 61 minutes after the end';
+  assert (select closed_at from public.games where id = gid) = (select ends_at + interval '1 hour' from public.games where id = gid), 'closed_at = end + 1 hour';
+  assert (select version from public.games where id = gid) = v + 1, 'version bumped';
+  assert (select actor_name from public.game_history where game_id = gid and version = v + 1) = 'System', 'history actor is System';
+  assert (select action from public.game_history where game_id = gid and version = v + 1) = 'game_closed' and (select (changes->'after'->>'auto')::boolean from public.game_history where game_id = gid and version = v + 1), 'history says automatic close';
+  assert (select count(*) from public.game_presence where game_id = gid and end_at is null) = 0, 'open attendance batches were ended';
+  assert (select end_at from public.game_presence where game_id = gid and user_id = p1) <= (select ends_at from public.games where id = gid), 'batch ends at the game end, not at the sweep time';
+  assert public.app_auto_close_games() = 0, 'running again closes nothing (idempotent)';
+  assert (select version from public.games where id = gid) = v + 1, 'no second version';
+  -- closed games and upcoming games are left alone
+  g := public.create_game(t_sa, 'AutoUpcoming', array[p1,p3]::uuid[], now() + interval '1 day');
+  perform public.app_auto_close_games();
+  assert (select status from public.games where id = (g->'game'->>'id')::uuid) = 'open', 'an upcoming game is not closed';
+  g := public.reopen_game(t_sa, gid, (select version from public.games where id = gid));
+  assert (g->'game'->>'status') = 'open' and (g->'game'->>'ends_at')::timestamptz > now(), 'a super admin can still reopen an auto-closed game';
+  assert not has_function_privilege('anon', 'public.app_auto_close_games()', 'execute'), 'anon cannot run the sweep';
+  assert exists (select 1 from cron.job where jobname = 'auto-close-games' and schedule = '*/5 * * * *' and active), 'the 5-minute cron job is scheduled';
+
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges
           where routine_schema = 'public' and routine_name like 'app\_%' and routine_name <> 'app_pre_request' and grantee in ('anon', 'authenticated', 'PUBLIC')) = 0,

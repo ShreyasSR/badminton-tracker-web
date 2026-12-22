@@ -33,5 +33,10 @@
 - **Limits**: Non-browser clients can fake or omit headers (omitted is rejected, faked is not). It stops other websites from calling the API with the public key from a visitor's browser. It does not replace RLS, role checks, or lockouts. IP restriction was rejected: visitors' IPs are arbitrary and Network Restrictions only cover direct database connections (paid).
 - **Operate**: add an origin with `update app_config set value = value || '"https://example.com"' where key = 'allowed_origins';`. Disable everything with `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
 
+## D9: Automatic closing
+- **Decision**: A `pg_cron` job (`auto-close-games`, every 5 minutes) calls `app_auto_close_games()`, which closes games one hour after `ends_at` and writes a normal version/history entry attributed to "System".
+- **Why**: a database never acts on its own; without a scheduled job a game would stay `open` forever after its window. pg_cron is available on the free tier.
+- **Operate**: `select * from cron.job_run_details order by start_time desc limit 5;` shows runs; `select cron.unschedule('auto-close-games');` turns it off.
+
 ## D7: Spec Kit usage
 - **Decision**: Hand-authored Spec Kit layout (`.specify/memory/constitution.md`, `specs/001-badminton-tracker/*`). The `specify` CLI is not required. `specify init --here --integration <agent>` can be run later to add the slash commands without changing these files' structure.

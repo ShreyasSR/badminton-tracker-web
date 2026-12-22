@@ -212,6 +212,9 @@ A game has an end time. Matches can still be added for 30 minutes after it. When
 - **FR-044**: The game header MUST show the end time; the badge counts down to the end, then shows "Ended · entries close in N m" during grace.
 - **FR-045**: Data fix (migration 20): the existing game "PlayZone Sahakarnagar - Saturday 6-8pm" gets `ends_at` = 2026-12-19 20:00 IST and every one of its attendance batches ends at that time. For any other game that already ended, open batches are closed at its end.
 - **FR-046**: In the player picker, a search result for someone who is already selected for the game MUST still be shown, marked "Already added" and not selectable; "Add as new user" is offered only when nothing matches at all. Pressing Enter adds the first player who can still be added.
+- **FR-047**: Every game still open one hour after its end time (`now() >= ends_at + 1 hour`) MUST be closed automatically by a scheduled job (`pg_cron`, every 5 minutes, function `app_auto_close_games`): `status='closed'`, `closed_at = ends_at + 1 hour`, open attendance batches end at `ends_at`, the version is bumped and a `game_closed` history entry is written by the actor "System" with `after.auto = true`. The job is idempotent, never touches closed games, and a closed game can still be reopened by a super admin. So an open game is at most about 65 minutes past its end.
+- **FR-048**: A match is shown as two stacked rows, each `names | score`, separated by a vertical rule. For a completed match the winner is the top row in bolder white text and the loser is the bottom row in lighter grey text, independent of which side was Team A or B. A live match keeps its entry order and emphasises the side that is ahead. Player names inside a side are always sorted alphabetically (A & B, never B & A) everywhere names are displayed.
+- **FR-049**: Edit and Delete on a match are icon buttons (pencil, trash) on the right of the row, with tooltips and accessible labels; Delete asks for a second tap ("Confirm"). Visible text for screen readers keeps the score (for example "21 – 15").
 - **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
@@ -234,6 +237,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-21: Auto-close one hour after the end (FR-047); vertical winner-first match rows with alphabetically sorted names (FR-048); pencil and trash icon buttons (FR-049).
 - 2026-12-20: Picker shows already-added players as "Already added" instead of hiding them (FR-046).
 - 2026-12-20: Game end time with a 30-minute entry grace period and automatic check-out (FR-040..FR-045). Default duration 2 h (was a fixed 4 h window); window stays at most 4 h.
 - 2026-12-19: Users search box on admin.html and no reserved space for blank message lines (FR-039).

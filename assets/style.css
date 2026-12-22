@@ -310,3 +310,24 @@ button.sec.danger:hover{box-shadow:inset 0 0 0 1px var(--bad);background:rgba(24
   .urow{flex-direction:row;align-items:center;justify-content:space-between}
   .urow .uacts{justify-content:flex-end;flex:none}
 }
+
+/* ---------- Match rows: stacked names | score, winner on top ---------- */
+.m.m2{display:block;padding:14px 12px;border-bottom:1px solid var(--surface2)}
+.m.m2:last-child{border:0}
+.mgrid{display:flex;flex-direction:column;gap:6px}
+.side2{display:flex;align-items:center;gap:12px;min-height:32px}
+.side2 .tn{flex:1;min-width:0;overflow-wrap:anywhere;font-size:16px}
+.side2 .ts,.side2 .ctr{flex:none;border-left:1px solid var(--line2);padding-left:14px;min-width:68px}
+.side2 .ts{font-size:22px;font-variant-numeric:tabular-nums;line-height:1.1;text-align:center;padding-right:2px}
+.side2.win .tn,.side2.win .ts,.side2.win .cscore{font-weight:700;color:var(--ink)}
+.side2.lose .tn,.side2.lose .ts,.side2.lose .cscore{font-weight:400;color:#8a8a8a}
+.mfoot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.mfoot .macts,.m.m2 .macts{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.mfoot>.macts:last-child{margin-left:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ibtn{width:36px;height:36px;border-radius:50%;border:0;background:transparent;color:var(--mute);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;flex:none}
+.ibtn:hover{background:var(--surface2);color:var(--ink)}
+.ibtn.danger:hover{color:var(--bad)}
+.ibtn.armed{width:auto;padding:0 14px;border-radius:9999px;background:var(--bad);color:#000;font:700 12px/1 inherit;font-family:inherit;text-transform:uppercase;letter-spacing:1.2px}
+.m.m2 .lv-top{margin-bottom:8px}
+.m.m2.live .side2{border-top:0;padding:4px 0}

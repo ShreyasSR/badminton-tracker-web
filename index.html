@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612201005">
+<link rel="stylesheet" href="assets/style.css?v=202612221147">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612201005"></script>
+<script src="assets/app.js?v=202612221147"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -30,7 +30,8 @@ const G = id => ui[id] || (ui[id] = {
   mstatus: 'live', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: ''
 });
 
-const names = a => a.map(x => x.name).join(' & ');
+const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});
+const names = a => a.map(x => x.name).sort(byName).join(' & ');
 const mstr = m => `${names(m.team_a)} ${m.score_a}–${m.score_b} ${names(m.team_b)}`;
 const fmt = t => new Date(t).toLocaleString([], {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
 function left(exp) {
@@ -226,29 +227,43 @@ function standingsSection(rows, a, p) {
   return section('Standings', {count: rows.length ? rows.length : '', body: `<div class="sec-body flush">${table}</div>`});
 }
 
+const ICON_EDIT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+const ICON_TRASH = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
 const isEdited = m => new Date(m.updated_at) - new Date(m.created_at) > 500;
 function matchRow(m, canEdit, canDel, id, canHist, canScore) {
   const st = m.status || 'completed';
   const edited = isEdited(m);
   const histBtn = canHist && edited ? `<button class="ghost" data-act="mhist" data-g="${id}" data-m="${m.id}">History</button>` : '';
-  const editBtn = canEdit ? `<button class="ghost" data-act="editm" data-g="${id}" data-m="${m.id}">Edit</button>` : '';
-  const delBtn = canDel ? `<button class="ghost danger" data-act="delm" data-g="${id}" data-m="${m.id}">${armed === 'delm:' + m.id ? 'Confirm' : 'Delete'}</button>` : '';
+  const editBtn = canEdit ? `<button class="ibtn" type="button" title="Edit match" aria-label="Edit match" data-act="editm" data-g="${id}" data-m="${m.id}">${ICON_EDIT}</button>` : '';
+  const delBtn = canDel ? (armed === 'delm:' + m.id
+    ? `<button class="ibtn armed" type="button" aria-label="Confirm delete" data-act="delm" data-g="${id}" data-m="${m.id}">Confirm</button>`
+    : `<button class="ibtn danger" type="button" title="Delete match" aria-label="Delete match" data-act="delm" data-g="${id}" data-m="${m.id}">${ICON_TRASH}</button>`) : '';
+  const icons = (editBtn || delBtn) ? `<div class="macts">${editBtn}${delBtn}</div>` : '';
   const A = esc(names(m.team_a)), B = esc(names(m.team_b));
+  const when = `<span class="mute small">${fmt(m.created_at)}${edited ? ` · <span class="edited">edited ${fmt(m.updated_at)}</span>` : ''}</span>`;
+  const side = (cls, label, right) => `<div class="side2 ${cls}"><span class="tn">${label}</span>${right}</div>`;
   if (st === 'live') {
-    const ctr = (side, v) => canScore
-      ? `<div class="ctr"><button class="cdec" type="button" data-act="sdec" data-g="${id}" data-m="${m.id}" data-side="${side}" aria-label="Decrease score">−</button><span class="cscore" data-sc="${m.id}:${side}">${v}</span><button class="cinc" type="button" data-act="sinc" data-g="${id}" data-m="${m.id}" data-side="${side}" aria-label="Increase score">+</button></div>`
-      : `<span class="cscore" data-sc="${m.id}:${side}">${v}</span>`;
-    const acts = (canEdit || canDel || histBtn) ? `<div class="lv-actions">${canEdit ? `<button class="${canComplete(m) ? 'pri' : 'sec'} sm" type="button" data-act="mcomplete" data-g="${id}" data-m="${m.id}">Complete match</button>` : ''}${histBtn}${editBtn}${delBtn}</div>` : '';
-    return `<div class="m live" data-mrow="${m.id}"><div class="lv-top"><span class="badge live"><span class="live-dot"></span>Live</span><span class="mute small">${fmt(m.created_at)}</span></div>
-      <div class="lv-side"><span class="nm A-c">${A}</span>${ctr('a', m.score_a)}</div><div class="lv-side"><span class="nm B-c">${B}</span>${ctr('b', m.score_b)}</div>${acts}</div>`;
+    const lead = m.score_a === m.score_b ? ['', ''] : (m.score_a > m.score_b ? ['win', 'lose'] : ['lose', 'win']);
+    const ctr = (sd, v) => canScore
+      ? `<div class="ctr"><button class="cdec" type="button" data-act="sdec" data-g="${id}" data-m="${m.id}" data-side="${sd}" aria-label="Decrease score">−</button><span class="cscore" data-sc="${m.id}:${sd}">${v}</span><button class="cinc" type="button" data-act="sinc" data-g="${id}" data-m="${m.id}" data-side="${sd}" aria-label="Increase score">+</button></div>`
+      : `<div class="ctr"><span class="cscore" data-sc="${m.id}:${sd}">${v}</span></div>`;
+    const complete = canEdit ? `<button class="${canComplete(m) ? 'pri' : 'sec'} sm" type="button" data-act="mcomplete" data-g="${id}" data-m="${m.id}">Complete match</button>` : '';
+    const foot = (complete || histBtn || icons) ? `<div class="mfoot"><div class="macts">${complete}${histBtn}</div>${icons}</div>` : '';
+    return `<div class="m m2 live" data-mrow="${m.id}"><div class="lv-top"><span class="badge live"><span class="live-dot"></span>Live</span>${when}</div>
+      <div class="mgrid">${side(lead[0], A, ctr('a', m.score_a))}${side(lead[1], B, ctr('b', m.score_b))}</div>${foot}</div>`;
   }
   if (st === 'scheduled') {
     const start = canEdit ? `<button class="sec sm" data-act="mstart" data-g="${id}" data-m="${m.id}">Start</button>` : '';
-    return `<div class="m"><div class="grow"><div class="A-c">${A}</div><div class="B-c">${B}</div><div class="mute small"><span class="badge sched">Scheduled</span> ${fmt(m.created_at)}</div></div><div>${start}${histBtn}${editBtn}${delBtn}</div></div>`;
+    const dash = '<span class="ts">–</span>';
+    return `<div class="m m2"><div class="lv-top"><span class="badge sched">Scheduled</span>${when}</div>
+      <div class="mgrid">${side('', A, dash)}${side('', B, dash)}</div>
+      ${(start || histBtn || icons) ? `<div class="mfoot"><div class="macts">${start}${histBtn}</div>${icons}</div>` : ''}</div>`;
   }
-  const aw = m.score_a > m.score_b;
-  return `<div class="m"><div class="grow"><div class="A-c ${aw ? 'w' : ''}">${A}</div><div class="B-c ${aw ? '' : 'w'}">${B}</div>
-    <div class="mute small">${fmt(m.created_at)}${edited ? ` · <span class="edited">edited ${fmt(m.updated_at)}</span>` : ''}</div></div><div><div class="sc">${m.score_a} – ${m.score_b}</div>${histBtn || editBtn || delBtn ? `<div>${histBtn}${editBtn}${delBtn}</div>` : ''}</div></div>`;
+  const aWon = m.score_a > m.score_b;
+  const top = aWon ? [A, m.score_a] : [B, m.score_b], bottom = aWon ? [B, m.score_b] : [A, m.score_a];
+  return `<div class="m m2"><div class="mgrid">${side('win', top[0], `<span class="ts">${top[1]}</span>`)}${side('lose', bottom[0], `<span class="ts">${bottom[1]}</span>`)}</div>
+    <span class="sr">Final score ${m.score_a} – ${m.score_b}</span>
+    <div class="mfoot">${when}<div class="macts">${histBtn}${icons}</div></div></div>`;
 }
 
 function matchesSection(p, s, canEditM, canDelM, canHist, canScore) {
@@ -340,7 +355,7 @@ function histText(h) {
     case 'match_added': return 'Added match';
     case 'match_edited': return 'Edited match';
     case 'match_deleted': return 'Deleted match';
-    case 'game_closed': return 'Closed the game';
+    case 'game_closed': return c.after && c.after.auto ? 'Closed automatically, 1 hour after the end' : 'Closed the game';
     case 'game_reopened': return 'Reopened the game';
     default: return h.action;
   }
@@ -569,6 +584,11 @@ function paintSeg(id) {
 }
 function paintScore(mm) {
   ['a', 'b'].forEach(side => { const el = document.querySelector(`[data-sc="${mm.id}:${side}"]`); if (el) el.textContent = side === 'a' ? mm.score_a : mm.score_b; });
+  const rowsEl = document.querySelectorAll(`[data-mrow="${mm.id}"] .side2`);
+  if (rowsEl.length === 2) {
+    const cls = mm.score_a === mm.score_b ? ['', ''] : (mm.score_a > mm.score_b ? ['win', 'lose'] : ['lose', 'win']);
+    rowsEl.forEach((el, i) => { el.classList.remove('win', 'lose'); if (cls[i]) el.classList.add(cls[i]); });
+  }
   const btn = document.querySelector(`[data-act="mcomplete"][data-m="${mm.id}"]`);
   if (btn) { const done = canComplete(mm); btn.classList.toggle('pri', done); btn.classList.toggle('sec', !done); }
 }
