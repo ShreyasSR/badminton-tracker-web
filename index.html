@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612221301">
+<link rel="stylesheet" href="assets/style.css?v=202612221446">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612221301"></script>
+<script src="assets/app.js?v=202612221446"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -82,9 +82,10 @@ async function refresh({mine = false} = {}) {
   }
   if (!me) { mineList = []; sigMine = ''; att = {}; }
   if (me) {
-    const ids = live.filter(p => p.game.is_live && isAdminOf(p)).map(p => p.game.id);
+    const cur = [...live, ...mineList].filter(p => p.game.is_live && isAdminOf(p)).map(p => p.game.id);
+    const ids = [...new Set(cur)];
     await Promise.all(ids.map(loadAtt));
-    Object.keys(att).forEach(k => { if (!live.some(p => p.game.id === k && p.game.is_live)) delete att[k]; });
+    Object.keys(att).forEach(k => { if (!ids.includes(k) && !(ui[k] && ui[k].exp)) delete att[k]; });
     const na = JSON.stringify(att, (k, v) => k === 'as_of' ? undefined : v);
     if (na !== sigAtt) { sigAtt = na; changed = true; }
   }
@@ -420,7 +421,7 @@ function card(p, where) {
   const adminOf = isAdminOf(p);
   const canRename = !!me && full && (isSuper || (isOwner && g.status === 'open' && (g.is_live || upcoming)));
   const exp = s.exp !== undefined ? s.exp : where === 'live';
-  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past game · entries close in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
+  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past game · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
     `<span class="badge off">${g.status === 'closed' ? 'Closed' : 'Ended'}</span>`;
   const sub = [`${upcoming ? 'starts ' : ''}${fmt(g.starts_at)} – ${fmtT(g.ends_at)}`, `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');

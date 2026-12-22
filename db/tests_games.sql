@@ -473,6 +473,8 @@ begin
   assert exists (select 1 from jsonb_array_elements(public.my_games(t_sa)) e where e->'game'->>'id' = gid::text), 'owner sees it in My games';
   assert exists (select 1 from jsonb_array_elements(public.my_games(t_1)) e where e->'game'->>'id' = gid::text), 'participants see it in My games';
   assert not (select (e->>'no_show')::boolean from jsonb_array_elements(g->'players') e where e->>'name' = 'P1'), 'nobody is an automatic No-Show in a past game';
+  assert (select count(*) from public.game_presence where game_id = gid and start_at = ts and end_at = ts + interval '2 hours') = 3, 'every participant auto checked in at start and out at end';
+  assert (select bool_and((e->>'attended')::boolean and not (e->>'checked_in')::boolean and (e->>'present_seconds')::int = 7200) from jsonb_array_elements(public.get_attendance(t_sa, gid)->'players') e), 'attendance shows the full two hours for everyone';
   v := (g->'game'->>'version')::int;
   g := public.add_match(t_sa, gid, array[p1]::uuid[], array[p3]::uuid[], 21, 14, v);
   g := public.add_match(t_1, gid, array[p1,p4]::uuid[], array[p3]::uuid[], 12, 21, v + 1);

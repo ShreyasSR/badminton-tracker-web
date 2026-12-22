@@ -108,6 +108,10 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T181 UI: pencil next to the title with an inline editor, for owner admin (current games) and super admin (any game)
 - [x] T182 Headless test and regression runs
 
+## Phase 19: Past game attendance and header layout (2026-12-22)
+- [x] T190 Migration 25: create_game adds start-to-end presence for back-dated games (+ tests)
+- [x] T191 Header: badge wraps below the title on narrow screens
+
 ## Change Log
 - 2026-12-22: Phase 18 done (migration 24 + UI): `rename_game` and a pencil next to the game title (owner admin for current games, super admin for any game). SQL suites and headless runs (`e2e11` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-22: Phase 17 done (migration 23 + UI): past games behind `backdate_games`, repeat icon on every match, Repeat last in Add match, auto-close keyed to the entry window. SQL suites and headless runs (`e2e10` plus regressions) pass. Not yet committed or pushed.
