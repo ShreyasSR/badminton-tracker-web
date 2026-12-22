@@ -555,21 +555,54 @@ begin
   assert (r->>'remaining')::int >= 0, 'super admin bypasses the window';
   update public.games set status = 'closed', closed_at = now() where id = gid;
   assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, gid), 'game_closed'), 'not on a closed game';
-  -- daily limit
+  -- daily limit: per role, with a default for every other role
+  assert (select value from public.app_config where key = 'voice_daily_limits') = '{"default": 30, "super_admin": 100}'::jsonb, 'default 30, super admin 100';
   g := public.create_game(t_a, 'Voice limit', array[p1,p3]::uuid[]);
   gid := (g->'game'->>'id')::uuid;
-  update public.app_config set value = '2'::jsonb where key = 'voice_daily_limit';
+  delete from public.voice_usage;
+  r := public.voice_begin(t_a, gid);
+  assert (r->>'limit')::int = 30 and (r->>'remaining')::int = 29, 'an admin gets 30 a day';
+  r := public.voice_begin(t_sa, gid);
+  assert (r->>'limit')::int = 100 and (r->>'remaining')::int = 99, 'the super admin gets 100 a day';
+  update public.app_config set value = '{"default": 2, "super_admin": 3}'::jsonb where key = 'voice_daily_limits';
   delete from public.voice_usage;
   perform public.voice_begin(t_a, gid);
   r := public.voice_begin(t_a, gid);
   assert (r->>'remaining')::int = 0, 'second use leaves none';
   assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, gid), 'rate_limited'), 'third use is refused';
   assert (select calls from public.voice_usage where day = (now() at time zone 'utc')::date and user_id = (select id from public.users where display_name = 'Ada')) = 2, 'refused calls are not counted';
-  update public.app_config set value = '30'::jsonb where key = 'voice_daily_limit';
+  perform public.voice_begin(t_sa, gid); perform public.voice_begin(t_sa, gid); perform public.voice_begin(t_sa, gid);
+  assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_sa, gid), 'rate_limited'), 'the super admin has its own, higher limit';
+  update public.app_config set value = '{"super_admin": 3}'::jsonb where key = 'voice_daily_limits';
+  delete from public.voice_usage;
+  assert (public.voice_begin(t_a, gid)->>'limit')::int = 30, 'a role without an entry falls back to 30 (new users start there)';
+  update public.app_config set value = '{"default": 30, "super_admin": 100}'::jsonb where key = 'voice_daily_limits';
+  delete from public.voice_usage;
   insert into public.role_permissions (role, permission, scope) values ('player', 'voice_matches', 'participant');
   assert (public.voice_begin(t_1, gid)->>'remaining')::int = 29, 'granting the permission to players works';
   delete from public.role_permissions where role = 'player' and permission = 'voice_matches';
   assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_1, gid), 'forbidden'), 'and is refused again once revoked';
+
+  -- voice_log ------------------------------------------------------------------------------
+  g := public.create_game(t_a, 'Voice log', array[p1,p3]::uuid[]);
+  gid := (g->'game'->>'id')::uuid;
+  delete from public.voice_log;
+  perform public.voice_record(t_a, gid, 'ok', 188);
+  perform public.voice_record(t_a, gid, 'no_speech', null);
+  assert (select count(*) from public.voice_log where game_id = gid and user_id = (select id from public.users where display_name = 'Ada')) = 2, 'rows are tagged with user and game';
+  assert (select input_tokens from public.voice_log where outcome = 'ok') = 188 and (select input_tokens from public.voice_log where outcome = 'no_speech') is null, 'tokens kept, null when the model was not reached';
+  perform public.voice_record('bogus-bogus-bogus-bogus', gid, 'ok', 1);
+  perform public.voice_record(null, gid, 'ok', 1);
+  assert (select count(*) from public.voice_log) = 2, 'unknown or missing sessions are not logged';
+  perform public.voice_record(t_a, gen_random_uuid(), 'timeout', null);
+  assert (select count(*) from public.voice_log where outcome = 'timeout' and game_id is null) = 1, 'an unknown game is logged without a game reference';
+  perform public.close_game(t_sa, gid, (public.get_game(gid, t_sa)->'game'->>'version')::int);
+  delete from public.games where id = gid;
+  assert (select count(*) from public.voice_log where outcome in ('ok', 'no_speech') and game_id is null) = 2, 'deleting a game keeps its log rows';
+  assert not has_function_privilege('anon', 'public.voice_record(text, uuid, text, int)', 'execute')
+     and not has_function_privilege('authenticated', 'public.voice_record(text, uuid, text, int)', 'execute')
+     and has_function_privilege('service_role', 'public.voice_record(text, uuid, text, int)', 'execute'), 'only the service role may write the log';
+  assert not has_table_privilege('anon', 'public.voice_log', 'select') and not has_table_privilege('authenticated', 'public.voice_log', 'select'), 'the table is closed to API roles';
 
   -- API roles cannot reach helpers --------------------------------------------
   assert (select count(*) from information_schema.routine_privileges

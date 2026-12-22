@@ -114,7 +114,9 @@ One row per batch; batches of a player do not overlap. Not part of `game_history
 `no_show boolean not null default false`, `no_show_by uuid`, `no_show_at timestamptz`. An explicit admin mark; the automatic no-show after the game ends is computed, not stored. Not versioned.
 
 ### Voice entry (2026-12-22)
-`voice_usage(user_id uuid, day date, calls int, primary key (user_id, day))`, RLS-locked. `app_config.voice_daily_limit` (default 30). Permission `voice_matches`: super_admin all; admin own and participant. Function `voice_begin(p_token, p_game_id)` checks session, permission and game state, enforces and increments the daily counter, and returns the participants.
+`voice_usage(user_id uuid, day date, calls int, primary key (user_id, day))`, RLS-locked. `app_config.voice_daily_limits` (JSON role map with a `default`; `{"default":30,"super_admin":100}`). Permission `voice_matches`: super_admin all; admin own and participant. Function `voice_begin(p_token, p_game_id)` checks session, permission and game state, enforces and increments the daily counter, and returns the participants.
+
+`voice_log(id bigserial, created_at timestamptz, user_id uuid null → users on delete set null, game_id uuid null → games on delete set null, outcome text, input_tokens int null)`, RLS-locked, written only by `voice_record(p_token, p_game_id, p_outcome, p_input_tokens)` which is executable by `service_role` only. Rows exist only when the token resolves to an active user. No audio, text, names or cost.
 
 ### games (additions, 2026-12-22)
 `backdated boolean not null default false`: true when the game was created with an end time already in the past. Its `expires_at` is `created time + backdate_entry_hours`.

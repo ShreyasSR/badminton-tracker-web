@@ -81,6 +81,7 @@ const isSixDigits = p => /^[0-9]{6}$/.test(p || '');
 // ---------- Voice entry (see specs FR-056 to FR-065) ----------
 const VOICE_MAX_SECONDS = 10;     // a recording stops by itself after this long
 const VOICE_TIMEOUT_MS = 10000;   // give up waiting for the voice service after this long
+const VOICE_INR_PER_M_TOKENS = 9.5;   // rupees per million input tokens, for the approximate cost shown after a voice call
 const VOICE_URL = SUPABASE_URL + '/functions/v1/voice-match';
 const VOICE_ERRORS = {
   mic_denied: 'Microphone access is blocked. Allow it in your browser settings and try again.',
@@ -106,3 +107,6 @@ const VOICE_ERRORS = {
   not_found: ERRORS.not_found, game_closed: ERRORS.game_closed, not_started: ERRORS.not_started, window_expired: ERRORS.window_expired,
   bad_request: 'Something went wrong. Please try again.'
 };
+
+const voiceUse = tokens => typeof tokens === 'number'
+  ? `${tokens.toLocaleString('en-IN')} tokens · ≈ ₹${(tokens * VOICE_INR_PER_M_TOKENS / 1e6).toFixed(4)}` : '';

@@ -43,8 +43,19 @@
 - **Why**: the site is static and public, so a key in the page would be copied. Edge Functions are on the free plan (500,000 invocations a month, 150 s request limit, 256 MB), same platform and CLI as the database, and the app's own login and permission model is reused.
 - **Why Decisions**: it answers typed questions (pick-one, yes/no) with calibrated probabilities and no output tokens, so extraction is seven pick-one questions plus a confidence check instead of free-text parsing.
 - **Gateway**: the function is deployed with `--no-verify-jwt` because the site uses a publishable key, not a JWT; authentication is the app session token. It calls PostgREST with an allowed `Origin` so the origin gate (D8) still applies.
-- **Limits**: daily per-user counter (`voice_daily_limit`); client timeout 10 s, server model timeout 8 s; recording capped at 10 s. Audio is not stored. Gemini free-tier content may be used by Google to improve products; use a paid key if that matters.
+- **Limits**: daily per-user counter limited by role (`voice_daily_limits`: 30 default, 100 super admin); client timeout 10 s, server model timeout 8 s; recording capped at 10 s. Audio is not stored. Gemini free-tier content may be used by Google to improve products; use a paid key if that matters.
 - **Operate**: `supabase secrets set GEMINI_API_KEY=...`, `supabase functions deploy voice-match --no-verify-jwt`.
+
+## D11: Voice privacy alternatives (considered, not adopted)
+- **Context**: D10 sends the recorded audio to Google (Gemini Decisions API). If privacy of the recordings becomes a concern, these are the options, from simplest to heaviest. None has been built or tested in this app.
+- **Pitch shifting with Web Audio or Tone.js**: shift the pitch (and optionally formants) before upload. Cheap, real time, and easy to add to the existing recorder. Weak anonymization: a simple pitch shift can often be reversed and speaker traits survive.
+- **SoundTouchJS or Rubber Band (WASM)**: higher quality pitch and tempo change than raw Web Audio, still client side. Same weakness: it disguises the voice but does not remove the speaker's identity.
+- **Voice conversion models (RVC, kNN-VC, OpenVoice) via ONNX Runtime Web or TensorFlow.js**: replace the voice with another speaker's, which is real anonymization. The models are tens to hundreds of MB, slow on phones, and not practical for a 10 second clip on a static site.
+- **On-device speech-to-text, then send only the text**: the strongest privacy option. Whisper in the browser (Transformers.js or whisper.cpp WASM, "tiny" or "base" model, about 40 to 150 MB, cached after the first load) turns speech into text locally, so Google never receives audio, only something like "Anish Naveen 21, Shreyas Yeshwanth 10". The Decisions API already accepts text input, and the notebook (`tts/voice_score.ipynb`, section 4) shows that path works.
+- **Two points that matter for this app**:
+  1. Anonymizing the voice does not hide the content. The spoken names identify people, and a pitch shift leaves them in the audio.
+  2. Speech-to-text may fit better than anonymization. It removes audio from the path entirely and shrinks the request, which also trims tokens and cost. Trade-offs: a large first download, slower and less accurate recognition on cheap phones, and odd name spellings, because Whisper tiny is weaker than Gemini at accented or mispronounced names.
+- **Recommendation if privacy of recordings is the worry**: try local speech-to-text before any voice-changing approach. The simpler mitigations already available are a paid Gemini key (content is not used to improve products) and the no-storage design of D10 (audio is processed in memory; `voice_log` keeps no audio, text or names).
 
 ## D7: Spec Kit usage
 - **Decision**: Hand-authored Spec Kit layout (`.specify/memory/constitution.md`, `specs/001-badminton-tracker/*`). The `specify` CLI is not required. `specify init --here --integration <agent>` can be run later to add the slash commands without changing these files' structure.

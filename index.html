@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612222211">
+<link rel="stylesheet" href="assets/style.css?v=202612222235">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612222211"></script>
+<script src="assets/app.js?v=202612222235"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -28,7 +28,7 @@ const ui = {};
 const G = id => ui[id] || (ui[id] = {
   exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, vnote: null, rn: false, rtitle: '', rerr: ''
+  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, vnote: null, vuse: '', rn: false, rtitle: '', rerr: ''
 });
 
 const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});
@@ -338,6 +338,12 @@ function matchesSection(p, s, canEditM, canDelM, canHist, canScore, canRepeat) {
     body: `${s.fo ? filterDrawer(p, s) : ''}${active}<div class="sec-body flush"><div class="scroll">${rows}</div></div>`});
 }
 
+function msgLine(s) {
+  const use = s.vuse ? `<span class="vuse">${esc(s.vuse)}</span>` : '';
+  if (s.err) return `<p class="err form-err" role="alert" style="margin:12px 0 0">${esc(s.err)}${use}</p>`;
+  if (s.vnote) return `<p class="${s.vnote.kind === 'warn' ? 'vwarn' : 'vok'} form-err" role="status" style="margin:12px 0 0">${esc(s.vnote.text)}${use}</p>`;
+  return `<p class="err form-err" role="alert" style="margin:12px 0 0"></p>`;
+}
 function matchForm(p, s) {
   const g = p.game;
   const last = p.matches.length ? p.matches[p.matches.length - 1] : null;
@@ -358,8 +364,7 @@ function matchForm(p, s) {
   const vstrip = mine ? (mine.phase === 'rec'
     ? `<div class="vstat rec" role="status"><span class="recdot"></span><span>Listening… <b data-vleft>${mine.left}</b>s left. Say both teams and their scores, then tap ■.</span></div>`
     : `<div class="vstat" role="status"><span class="spin"></span><span>Understanding what you said…</span><span class="vbar"></span></div>`) : '';
-  const vnote = s.vnote ? `<p class="${s.vnote.kind === 'warn' ? 'vwarn' : 'vok'}" role="status">${esc(s.vnote.text)}</p>` : '';
-  const body = `${vstrip}${vnote}<div class="vwrap ${vbusy ? 'vbusy' : ''}" ${vbusy ? 'inert aria-busy="true"' : ''}><label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
+  const body = `${vstrip}<div class="vwrap ${vbusy ? 'vbusy' : ''}" ${vbusy ? 'inert aria-busy="true"' : ''}><label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
     <p class="hint" style="margin:6px 0 12px">Switches to Completed when a score reaches 21. Live matches get +/− counters.</p>
     <div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="lbl" style="margin:0">Players</label>
       ${s.editMatch ? '' : `<div class="row" style="gap:8px">${micBtn}<button class="ibtn" type="button" data-act="mclear" data-g="${g.id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${g.id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
@@ -371,7 +376,7 @@ function matchForm(p, s) {
     <div data-scorebox="${g.id}" ${s.mstatus === 'scheduled' ? 'hidden' : ''}><label class="lbl">Score (0–50)</label>
     <div class="scores"><input type="number" inputmode="numeric" min="0" max="50" placeholder="0" data-in="sa" data-g="${g.id}" value="${esc(s.sa)}"><span class="mute">–</span>
     <input type="number" inputmode="numeric" min="0" max="50" placeholder="0" data-in="sb" data-g="${g.id}" value="${esc(s.sb)}"></div></div>
-    <p class="err form-err" role="alert" style="margin:12px 0 0">${esc(s.err)}</p>
+    ${msgLine(s)}
     ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savematch" data-g="${g.id}">${s.editMatch ? 'Save changes' : 'Add match'}</button>`)}</div>`;
   return section(s.editMatch ? 'Edit match' : 'New match', {body: `<div class="sec-body">${body}</div>`});
 }
@@ -663,7 +668,7 @@ async function run(id, fn) {
 }
 const ver = id => gameById(id).game.version;
 async function startVoice(id) {
-  const s = G(id); s.err = ''; s.vnote = null;
+  const s = G(id); s.err = ''; s.vnote = null; s.vuse = '';
   if (!voiceSupported()) { s.err = VOICE_ERRORS.unsupported; render(); return; }
   try { await recorder.start(); } catch (e) { s.err = e.message; render(); scrollErr(id); return; }
   const me_ = vs = {gid: id, phase: 'rec', left: VOICE_MAX_SECONDS, started: Date.now(), timer: null, ctl: null};
@@ -680,9 +685,9 @@ async function finishVoice(id) {
   const me_ = vs; if (!me_ || me_.gid !== id || me_.phase !== 'rec') return;
   clearInterval(me_.timer); me_.phase = 'busy'; render();
   const s = G(id);
-  const fail = async (code, msg) => {
+  const fail = async (code, msg, tokens) => {
     if (vs !== me_) return;
-    vs = null; s.err = msg || VOICE_ERRORS[code] || VOICE_ERRORS.upstream; s.vnote = null;
+    vs = null; s.err = msg || VOICE_ERRORS[code] || VOICE_ERRORS.upstream; s.vnote = null; s.vuse = voiceUse(tokens);
     if (code === 'unauthenticated') { setToken(null); me = null; tab = 'account'; loginErr = VOICE_ERRORS.unauthenticated; }
     else if (['game_closed', 'window_expired', 'forbidden', 'not_found', 'not_started'].includes(code)) { try { await refresh({mine: true}); } catch (x) {} }
     render(); scrollErr(id);
@@ -704,7 +709,7 @@ async function finishVoice(id) {
   clearTimeout(tm);
   if (vs !== me_) return;
   if (!json || typeof json !== 'object') return fail(res.status === 504 || res.status === 503 ? 'timeout' : 'upstream');
-  if (!json.ok) return fail(json.code, VOICE_ERRORS[json.code] ? undefined : json.message);
+  if (!json.ok) return fail(json.code, VOICE_ERRORS[json.code] ? undefined : json.message, json.tokens);
   vs = null;
   if (s.mode !== 'match' || s.editMatch) { render(); return; }
   const sel = {};
@@ -712,8 +717,8 @@ async function finishVoice(id) {
   Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], sa: String(json.score_a), sb: String(json.score_b), mstatus: 'completed', auto: false, err: '',
     vnote: json.uncertain && json.uncertain.length
       ? {kind: 'warn', text: `Not sure about ${json.uncertain.map(k => VOICE_PARTS[k] || k).join(', ')}. Please check before adding.`}
-      : {kind: 'ok', text: 'Filled in from your voice. Check it, then tap Add match.'}});
-  render();
+      : {kind: 'ok', text: 'Filled in from your voice. Check it, then tap Add match.'}, vuse: voiceUse(json.tokens)});
+  render(); scrollErr(id);
 }
 async function saveRename(id) {
   const s = G(id);
@@ -837,19 +842,19 @@ $('view').addEventListener('click', async e => {
     if (s.exp && p && isAdminOf(p) && !att[id]) { await loadAtt(id); render(); }
     return;
   }
-  if (act === 'cancel') { if (vs && vs.gid === id) voiceReset(); s.mode = null; s.err = ''; s.vnote = null; render(); return; }
+  if (act === 'cancel') { if (vs && vs.gid === id) voiceReset(); s.mode = null; s.err = ''; s.vnote = null; s.vuse = ''; render(); return; }
   if (act === 'mvoice') { if (vs && vs.gid === id && vs.phase === 'rec') await finishVoice(id); else if (!vs) await startVoice(id); return; }
 
-  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: [], vnote: null}); render(); return; }
+  if (act === 'add') { Object.assign(s, {mode: 'match', editMatch: null, sel: {}, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: [], vnote: null, vuse: ''}); render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
-  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: '', vnote: null}); render(); return; }
+  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: '', vnote: null, vuse: ''}); render(); return; }
   if (act === 'mrepeat' || act === 'mlast') {
     const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
     if (!src) return;
     const sel = {};
     src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
-    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null});
-    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: '', vnote: null});
+    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null, vuse: ''});
+    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: '', vnote: null, vuse: ''});
     render();
     if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }
     return;
@@ -861,6 +866,7 @@ $('view').addEventListener('click', async e => {
   }
   if (act === 'pick') { const c = s.sel[u]; if (!c) s.sel[u] = 'A'; else if (c === 'A') s.sel[u] = 'B'; else delete s.sel[u]; render(); return; }
   if (act === 'savematch') {
+    s.vnote = null; s.vuse = '';
     const a = Object.keys(s.sel).filter(k => s.sel[k] === 'A'), bb = Object.keys(s.sel).filter(k => s.sel[k] === 'B');
     const bad2 = a.length < 1 ? 'Team A needs at least one player.' : bb.length < 1 ? 'Team B needs at least one player. Tap a name twice to put it on Team B.' : a.length > 2 ? 'Team A can have at most 2 players.' : bb.length > 2 ? 'Team B can have at most 2 players.' : '';
     if (bad2) { s.err = bad2; render(); scrollErr(id); return; }

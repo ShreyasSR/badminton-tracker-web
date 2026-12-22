@@ -52,13 +52,15 @@ All match RPCs require the game to be open and unexpired, except for super admin
 ## Voice (2026-12-22)
 | RPC | Permission | Notes |
 |---|---|---|
-| `voice_begin(p_token, p_game_id)` | voice_matches | Same game-state rules as add_match (without a version). Counts one use against `voice_daily_limit` (`rate_limited` when exceeded). Returns `{players:[{user_id,name}], remaining}`. Called by the Edge Function, not by the page. |
+| `voice_begin(p_token, p_game_id)` | voice_matches | Same game-state rules as add_match (without a version). Counts one use against `voice_daily_limit` (`rate_limited` when exceeded). Returns `{players:[{user_id,name}], remaining, limit}`; the limit comes from `voice_daily_limits` by the user's role, else its `default`. Called by the Edge Function, not by the page. |
+
+| `voice_record(p_token, p_game_id, p_outcome, p_input_tokens)` | service role only | Appends a `voice_log` row for the session's user; silently ignores an unknown session. Called by the Edge Function, never by the page. |
 
 ### Edge Function `POST /functions/v1/voice-match`
 Request (JSON): `{token, game_id, audio}`, `audio` = base64 WAV (16-bit PCM, 0.5 to 30 s). Headers: `Content-Type`, `apikey` (publishable key). CORS: only allowlisted origins.
 
-Success `200`: `{ok:true, team_a:[{user_id,name}], team_b:[...], score_a, score_b, uncertain:["team_a"|"team_b"|"score_a"|"score_b"]}`.
-Failure: `{ok:false, code, message}` with status 400 (`bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `blocked`), 401 `unauthenticated`, 403 `forbidden` / `origin`, 404 `not_found`, 409 (`game_closed`, `not_started`, `window_expired`), 422 (`not_a_result`, `no_players`, `ambiguous`), 429 `rate_limited` / `busy`, 500 `misconfigured`, 502 `upstream`, 504 `timeout`.
+Success `200`: `{ok:true, tokens, team_a:[{user_id,name}], team_b:[...], score_a, score_b, uncertain:["team_a"|"team_b"|"score_a"|"score_b"]}`.
+Failure: `{ok:false, code, message, tokens?}` (`tokens` only when the model was reached) with status 400 (`bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `blocked`), 401 `unauthenticated`, 403 `forbidden` / `origin`, 404 `not_found`, 409 (`game_closed`, `not_started`, `window_expired`), 422 (`not_a_result`, `no_players`, `ambiguous`), 429 `rate_limited` / `busy`, 500 `misconfigured`, 502 `upstream`, 504 `timeout`.
 
 ## History
 | function | permission (scope) | returns |

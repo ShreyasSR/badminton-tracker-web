@@ -119,7 +119,21 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T203 UI: mic button, recorder + WAV conversion, countdown, processing animation, prefill, warnings, every error message
 - [x] T204 Headless tests (stubbed recorder against the live function) and regression runs
 
+## Phase 21: Voice log (2026-12-22)
+- [x] T210 Check the Gemini response for cost (none: tokens only)
+- [x] T211 Migration 27: `voice_log`, `voice_record` (service role only) + SQL tests
+- [x] T212 Edge Function logs every attempt (non-blocking) and the function is redeployed
+- [x] T213 End-to-end check: rows appear for success, errors and rate limit; nothing for unknown sessions
+
+## Phase 22: Voice limits per role and usage display (2026-12-22)
+- [x] T220 Migration 28: `voice_daily_limits` (default 30, super admin 100), `voice_begin` uses it (+ tests)
+- [x] T221 Edge Function returns `tokens`; redeploy
+- [x] T222 UI: tokens and approximate cost (rupees, 4 decimals) in the form's message line; verified at phone width
+- [x] T223 Tests and regression runs
+
 ## Change Log
+- 2026-12-22: Phase 22 done (migration 28, function redeployed): daily voice limit by role (30 default, 100 super admin); tokens and approximate cost (rupees, 4 decimals) shown after a voice call. Checked at phone width.
+- 2026-12-22: Phase 21 done (migration 27, function redeployed): `voice_log` with user, game, outcome and input tokens; no cost field exists in Google's response. Not yet committed or pushed.
 - 2026-12-22: Phase 20 done (migration 26, Edge Function `voice-match`, mic UI). Verified with synthesized speech against the live function and `e2e12` (stubbed microphone). Not yet committed or pushed.
 - 2026-12-22: Phase 18 done (migration 24 + UI): `rename_game` and a pencil next to the game title (owner admin for current games, super admin for any game). SQL suites and headless runs (`e2e11` plus regressions) pass. Not yet committed or pushed.
 - 2026-12-22: Phase 17 done (migration 23 + UI): past games behind `backdate_games`, repeat icon on every match, Repeat last in Add match, auto-close keyed to the entry window. SQL suites and headless runs (`e2e10` plus regressions) pass. Not yet committed or pushed.

@@ -364,3 +364,6 @@ h3.ttl .ibtn.sm{display:inline-flex;vertical-align:middle;margin-left:6px}
 .vok{color:var(--green,#1ed760)}
 .vwarn{color:var(--b,#ffa42b)}
 @media (prefers-reduced-motion:reduce){.ibtn.rec,.recdot,.vbar{animation:none}}
+
+.vuse{display:block;margin-top:2px;font-size:12px;color:var(--mute);font-weight:400}
+.form-err{overflow-wrap:anywhere}

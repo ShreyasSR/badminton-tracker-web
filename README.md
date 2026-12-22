@@ -50,6 +50,16 @@ Admins can record a result ("Anish Naveen 21, Shreyas Yeshwanth 10") in **Add ma
   (`--no-verify-jwt` because the site uses a publishable key; the function checks the app's own session through the `voice_begin` RPC.)
 - Allowed sites: `https://shreyassr.github.io` by default; set the `ALLOWED_ORIGINS` secret (comma separated) to change it.
 - Who: the `voice_matches` permission (super admin, and admins for games they own or play in). Give it to players with `insert into role_permissions values ('player','voice_matches','participant');`
-- Limits: `app_config.voice_daily_limit` uses per user per day (default 30). Recording length `VOICE_MAX_SECONDS` (10) and the wait `VOICE_TIMEOUT_MS` (10000) are constants at the bottom of `assets/app.js`. The function itself gives the model 8 s and accepts clips up to 30 s.
+- Limits: `app_config.voice_daily_limits` is a role-to-limit map (`{"default":30,"super_admin":100}`); anyone without an entry, including new users, gets `default`. Change one with `update app_config set value = jsonb_set(value, '{super_admin}', '150') where key = 'voice_daily_limits';`. Recording length `VOICE_MAX_SECONDS` (10) and the wait `VOICE_TIMEOUT_MS` (10000) are constants at the bottom of `assets/app.js`. The function itself gives the model 8 s and accepts clips up to 30 s.
+- Usage log: every voice attempt by a signed-in user is a row in `voice_log` (user, game, time, outcome, input tokens; no audio, text, names or cost; Google's response has token counts only). Only the function can write it. Read it in the SQL editor, for example:
+  ```sql
+  -- calls, successes and tokens per user, last 30 days
+  select u.display_name, count(*) calls, count(*) filter (where l.outcome = 'ok') ok, coalesce(sum(l.input_tokens), 0) tokens
+  from voice_log l left join users u on u.id = l.user_id
+  where l.created_at > now() - interval '30 days' group by 1 order by calls desc;
+  -- per game
+  select g.title, count(*) calls, coalesce(sum(l.input_tokens), 0) tokens from voice_log l left join games g on g.id = l.game_id group by 1 order by 2 desc;
+  -- cost = tokens / 1e6 * your current price per 1M input tokens
+  ```
 - Logs: Supabase dashboard → Edge Functions → voice-match → Logs (outcome code, time and token count only; no audio or names).
 - Experiments: `tts/` has the notebook used to design the questions.
