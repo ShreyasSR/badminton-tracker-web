@@ -31,12 +31,12 @@ const MESSAGES: Record<string, string> = {
   too_short: "That was too short. Say both teams and their scores.",
   too_long: "That recording was too long.",
   no_speech: "I couldn't hear anything. Check your microphone and try again.",
-  unauthenticated: "Your session has expired. Please log in again.",
-  forbidden: "You are not allowed to use voice entry for this game.",
-  not_found: "Game not found.",
-  game_closed: "This game is closed.",
-  not_started: "This game has not started yet.",
-  window_expired: "The edit window for this game has ended.",
+  unauthenticated: "You have been logged out. Please log in again.",
+  forbidden: "You are not allowed to use voice entry for this session.",
+  not_found: "Session not found.",
+  session_closed: "This session is closed.",
+  not_started: "This session has not started yet.",
+  window_expired: "The edit window for this session has ended.",
   rate_limited: "You've used today's voice limit. Enter this match by hand.",
   not_a_result: "That didn't sound like a match result. Try: “Anish Naveen 21, Shreyas Yeshwanth 10”.",
   no_players: "I couldn't make out the players. Say both teams' names, then each score.",
@@ -51,7 +51,7 @@ const MESSAGES: Record<string, string> = {
 const STATUS: Record<string, number> = {
   bad_request: 400, bad_audio: 400, too_short: 400, too_long: 400, no_speech: 400, blocked: 400,
   unauthenticated: 401, forbidden: 403, origin: 403, not_found: 404,
-  game_closed: 409, not_started: 409, window_expired: 409,
+  session_closed: 409, not_started: 409, window_expired: 409,
   not_a_result: 422, no_players: 422, ambiguous: 422,
   rate_limited: 429, busy: 429, misconfigured: 500, upstream: 502, timeout: 504,
 };
@@ -141,10 +141,10 @@ function questions(players: { name: string }[]) {
   };
 }
 
-// One voice_log row per attempt by a signed-in user (user, game, outcome, input tokens). Never delays or breaks the reply.
-function logUse(ctx: { token?: string; game?: string }, outcome: string, tokens: number | null): void {
-  if (!SERVICE_KEY || !ctx.token || !ctx.game || !UUID.test(ctx.game)) return;
-  const job = appRpc("voice_record", { p_token: ctx.token, p_game_id: ctx.game, p_outcome: outcome, p_input_tokens: tokens }, SERVICE_KEY)
+// One voice_log row per attempt by a signed-in user (user, session, outcome, input tokens). Never delays or breaks the reply.
+function logUse(ctx: { token?: string; session?: string }, outcome: string, tokens: number | null): void {
+  if (!SERVICE_KEY || !ctx.token || !ctx.session || !UUID.test(ctx.session)) return;
+  const job = appRpc("voice_record", { p_token: ctx.token, p_session_id: ctx.session, p_outcome: outcome, p_input_tokens: tokens }, SERVICE_KEY)
     .then((r) => { if (!r.ok) console.log(JSON.stringify({ voice_log: "failed", code: r.code })); })
     .catch(() => {});
   try { (globalThis as any).EdgeRuntime.waitUntil(job); } catch (_e) { /* runs anyway; the worker usually outlives the reply */ }
@@ -168,7 +168,7 @@ async function drain(req: Request): Promise<void> {
 Deno.serve(async (req: Request) => {
   const started = Date.now();
   const origin = req.headers.get("origin");
-  const ctx: { token?: string; game?: string } = {};
+  const ctx: { token?: string; session?: string } = {};
   const bail = (code: string, extra: Record<string, unknown> = {}) => {
     logUse(ctx, code, typeof extra.tokens === "number" ? extra.tokens : null);
     return fail(origin, code, started, extra);
@@ -181,9 +181,9 @@ Deno.serve(async (req: Request) => {
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_CHARS) { await drain(req); return bail("too_long"); }
   let body: any;
   try { body = JSON.parse(await req.text()); } catch (_e) { return bail("bad_request"); }
-  const { token, game_id: gameId, audio } = body ?? {};
-  if (typeof token !== "string" || typeof gameId !== "string" || typeof audio !== "string" || !token || !gameId || !audio) return bail("bad_request");
-  ctx.token = token; ctx.game = gameId;
+  const { token, session_id: sessionId, audio } = body ?? {};
+  if (typeof token !== "string" || typeof sessionId !== "string" || typeof audio !== "string" || !token || !sessionId || !audio) return bail("bad_request");
+  ctx.token = token; ctx.session = sessionId;
   if (audio.length > MAX_BODY_CHARS) return bail("too_long");
 
   // 1. audio checks (cheap, and do not use up the daily limit)
@@ -195,8 +195,8 @@ Deno.serve(async (req: Request) => {
   if (wav.seconds > MAX_AUDIO_SECONDS) return bail("too_long");
   if (wav.peak < SILENCE_PEAK) return bail("no_speech");
 
-  // 2. session, permission, game state, daily limit, participants
-  const begin = await appRpc("voice_begin", { p_token: token, p_game_id: gameId });
+  // 2. session, permission, session state, daily limit, participants
+  const begin = await appRpc("voice_begin", { p_token: token, p_session_id: sessionId });
   if (!begin.ok) return bail(begin.code);
   const players: { user_id: string; name: string }[] = begin.data?.players ?? [];
   if (players.length < 2) return bail("no_players");

@@ -131,6 +131,11 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T222 UI: tokens and approximate cost (rupees, 4 decimals) in the form's message line; verified at phone width
 - [x] T223 Tests and regression runs
 
+## Phase 23: Rename game to session (roadmap phase 0, 2026-12-23)
+- [x] T230 Migration 29 generated from the live definitions; rehearsed with the SQL suites in a rolled-back transaction
+- [x] T231 Frontend, Edge Function and tests renamed
+- [ ] T232 Release (needs user go-ahead): back up, apply migration, redeploy function, push, run all suites
+
 ## Change Log
 - 2026-12-22: Phase 22 done (migration 28, function redeployed): daily voice limit by role (30 default, 100 super admin); tokens and approximate cost (rupees, 4 decimals) shown after a voice call. Checked at phone width.
 - 2026-12-22: Phase 21 done (migration 27, function redeployed): `voice_log` with user, game, outcome and input tokens; no cost field exists in Google's response. Not yet committed or pushed.

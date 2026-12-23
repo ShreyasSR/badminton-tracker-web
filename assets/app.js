@@ -8,18 +8,18 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 const ERRORS = {
-  unauthenticated: 'Your session has expired. Please log in again.',
+  unauthenticated: 'You have been logged out. Please log in again.',
   forbidden: 'You are not allowed to do that.',
   not_found: 'Not found.',
   username_taken: 'That username is already taken.',
   last_super_admin: 'There must always be at least one active super admin.',
   locked_out: 'Too many failed attempts. Try again in 10 minutes.',
   invalid_credentials: 'Wrong username or passcode.',
-  version_conflict: 'Someone else changed this game. Refreshed, please retry.',
+  version_conflict: 'Someone else changed this session. Refreshed, please retry.',
   window_expired: 'The 4-hour edit window has ended.',
-  game_closed: 'This game is closed.',
-  not_started: 'This game has not started yet.',
-  game_ended: 'This game has ended.',
+  session_closed: 'This session is closed.',
+  not_started: 'This session has not started yet.',
+  session_ended: 'This session has ended.',
   invalid_input: 'Invalid input.'
 };
 const INPUT_FIELDS = {
@@ -103,8 +103,8 @@ const VOICE_ERRORS = {
   upstream: 'The voice service had a problem. Please try again, or enter the match by hand.',
   misconfigured: "Voice entry isn't set up correctly yet. Please tell the admin.",
   origin: "This page isn't allowed to use voice entry.",
-  unauthenticated: ERRORS.unauthenticated, forbidden: 'You are not allowed to use voice entry for this game.',
-  not_found: ERRORS.not_found, game_closed: ERRORS.game_closed, not_started: ERRORS.not_started, window_expired: ERRORS.window_expired,
+  unauthenticated: ERRORS.unauthenticated, forbidden: 'You are not allowed to use voice entry for this session.',
+  not_found: ERRORS.not_found, session_closed: ERRORS.session_closed, not_started: ERRORS.not_started, window_expired: ERRORS.window_expired,
   bad_request: 'Something went wrong. Please try again.'
 };
 

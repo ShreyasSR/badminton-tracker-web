@@ -70,8 +70,8 @@ button.block{width:100%}
 .side.A b,.A-c{color:var(--a)}.side.B b,.B-c{color:var(--b)}
 .scores{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:12px 0}
 
-/* Game card */
-.game-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;cursor:pointer}
+/* Session card */
+.session-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;cursor:pointer}
 .badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:9999px;background:var(--surface3);color:var(--mute);text-transform:uppercase;letter-spacing:1px;white-space:nowrap}
 .badge.live{background:var(--green);color:var(--green-ink)}
 .badge.off{background:rgba(243,114,127,.18);color:var(--bad)}
@@ -285,8 +285,8 @@ th:first-child,th.name{z-index:4}
 @media (max-width:560px){
   th,td{padding:8px 5px;font-size:13px}
   td.name,th.name{max-width:118px}
-  .game-head{gap:8px}
-  .game-head .grow{min-width:0}
+  .session-head{gap:8px}
+  .session-head .grow{min-width:0}
 }
 
 /* Outlined danger pill (No-show) */
@@ -332,16 +332,16 @@ button.sec.danger:hover{box-shadow:inset 0 0 0 1px var(--bad);background:rgba(24
 .m.m2 .lv-top{margin-bottom:8px}
 .m.m2.live .side2{border-top:0;padding:4px 0}
 
-/* ---------- Rename pencil next to the game title ---------- */
+/* ---------- Rename pencil next to the session title ---------- */
 h3.ttl{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 h3.ttl .ttl-t{min-width:0;overflow-wrap:anywhere}
 .ibtn.sm{width:30px;height:30px;padding:0;font-size:inherit;letter-spacing:normal}
 .ibtn.sm svg{width:16px;height:16px}
 
-/* Long badges (e.g. past game) must not squeeze the title */
-.game-head{flex-wrap:wrap}
-.game-head .grow{flex:1 1 200px;min-width:0}
-.game-head > .badge{white-space:normal;max-width:100%;letter-spacing:.5px}
+/* Long badges (e.g. past session) must not squeeze the title */
+.session-head{flex-wrap:wrap}
+.session-head .grow{flex:1 1 200px;min-width:0}
+.session-head > .badge{white-space:normal;max-width:100%;letter-spacing:.5px}
 
 /* Keep the rename pencil on the same line as the end of the title */
 h3.ttl{display:block}

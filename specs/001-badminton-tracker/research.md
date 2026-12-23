@@ -1,30 +1,30 @@
 # Research & Decisions
 
 ## D1: Custom passcode auth in Postgres vs Supabase Auth
-- **Decision**: Custom `users` / `sessions` tables with bcrypt and RPCs.
+- **Decision**: Custom `users` / `login_sessions` tables with bcrypt and RPCs.
 - **Why**: Supabase Auth user creation needs the service-role key, which can't live in a static page. Username + passcode, with the super admin choosing usernames, maps directly onto our own table.
 - **Rejected**: Supabase Auth with synthetic emails (needs a server or Edge Function for admin-created users); passcode-only login (low entropy, uniqueness leaks other users' passcodes).
-- **Risk**: We own brute-force protection, so we have a `login_attempts` lockout, and sessions are stored hashed.
+- **Risk**: We own brute-force protection, so we have a `login_attempts` lockout, and login sessions are stored hashed.
 
-## D2: Polling vs Supabase Realtime for live games
-- **Decision**: Poll `get_live_games()` every 60 seconds (was 5 s; reduced to limit database load), plus on tab focus, after the user's own actions, and via a Refresh now button.
+## D2: Polling vs Supabase Realtime for live sessions
+- **Decision**: Poll `get_live_sessions()` every 60 seconds (was 5 s; reduced to limit database load), plus on tab focus, after the user's own actions, and via a Refresh now button.
 - **Why**: Realtime requires table-level SELECT policies, which would expose private history and conflict with fully locked tables.
 - **Trade-off**: Up to 60 s latency for other people's changes, acceptable for badminton. Poll only while the tab is visible.
 
 ## D3: Permissions as data
 - **Decision**: `roles`, `permissions`, and `role_permissions(scope)`, with one `can()` function.
-- **Why**: Requested explicitly (add_users, edit_games, ...), and scopes (`own`, `participant`, `all`) express "admins manage own games only" and "participants edit their games" without special cases.
+- **Why**: Requested explicitly (add_users, edit_sessions, ...), and scopes (`own`, `participant`, `all`) express "admins manage own sessions only" and "participants edit their sessions" without special cases.
 
 ## D4: Versioned history with full snapshots
-- **Decision**: `games.version` plus append-only `game_history` with `changes` (before/after) and a full `snapshot`.
-- **Why**: Games are small (tens of matches), so snapshots are cheap and make "state at version N" and diffs trivial. `expected_version` doubles as optimistic concurrency control.
+- **Decision**: `sessions.version` plus append-only `session_history` with `changes` (before/after) and a full `snapshot`.
+- **Why**: Sessions are small (tens of matches), so snapshots are cheap and make "state at version N" and diffs trivial. `expected_version` doubles as optimistic concurrency control.
 - **Rejected**: Reconstructing state by replaying events (more code, more bugs); row-level triggers per table (harder to attach a meaningful action and actor).
 
 ## D5: Deleting users with history
-- **Decision**: Hard delete is allowed (super admin only). `match_players.user_id` and `games.created_by` use `ON DELETE SET NULL`, with `display_name` snapshots so history still reads correctly. Deactivation is the soft alternative.
+- **Decision**: Hard delete is allowed (super admin only). `match_players.user_id` and `sessions.created_by` use `ON DELETE SET NULL`, with `display_name` snapshots so history still reads correctly. Deactivation is the soft alternative.
 
 ## D6: Time window is computed
-- **Decision**: `expires_at` stored on the game and compared with `now()` in each RPC. No cron or scheduled closing.
+- **Decision**: `expires_at` stored on the session and compared with `now()` in each RPC. No cron or scheduled closing.
 - **Why**: Fewer moving parts, and it works on the free tier even when the project is idle.
 
 ## D8: Origin allowlist
@@ -34,9 +34,9 @@
 - **Operate**: add an origin with `update app_config set value = value || '"https://example.com"' where key = 'allowed_origins';`. Disable everything with `alter role authenticator reset pgrst.db_pre_request; notify pgrst, 'reload config';`.
 
 ## D9: Automatic closing
-- **Decision**: A `pg_cron` job (`auto-close-games`, every 5 minutes) calls `app_auto_close_games()`, which closes games one hour after `ends_at` and writes a normal version/history entry attributed to "System".
-- **Why**: a database never acts on its own; without a scheduled job a game would stay `open` forever after its window. pg_cron is available on the free tier.
-- **Operate**: `select * from cron.job_run_details order by start_time desc limit 5;` shows runs; `select cron.unschedule('auto-close-games');` turns it off.
+- **Decision**: A `pg_cron` job (`auto-close-sessions`, every 5 minutes) calls `app_auto_close_sessions()`, which closes sessions one hour after `ends_at` and writes a normal version/history entry attributed to "System".
+- **Why**: a database never acts on its own; without a scheduled job a session would stay `open` forever after its window. pg_cron is available on the free tier.
+- **Operate**: `select * from cron.job_run_details order by start_time desc limit 5;` shows runs; `select cron.unschedule('auto-close-sessions');` turns it off.
 
 ## D10: Voice entry via Supabase Edge Function
 - **Decision**: A Deno Edge Function `voice-match` holds the Gemini key (Supabase secret), checks the app session through the `voice_begin` RPC, and calls the Gemini Decisions API (`gemini-decision-2`).

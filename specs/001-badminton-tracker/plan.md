@@ -7,7 +7,7 @@
 - **Back end**: Supabase Postgres (free tier), `pgcrypto`, SQL functions.
 - **Hosting**: GitHub Pages from `main` / root.
 - **Testing**: SQL test script run in the Supabase SQL editor (allow and deny per permission, version conflict, window expiry, anon table access denied). Manual browser checklist in `quickstart.md`.
-- **Performance**: Under 100 users and under 50 matches per game, so snapshots and polling are fine.
+- **Performance**: Under 100 users and under 50 matches per session, so snapshots and polling are fine.
 
 ## Constitution Check
 | Principle | Status |
@@ -15,7 +15,7 @@
 | I Zero-server | Pass (no Edge Functions) |
 | II DB is authority | Pass (RLS on, no policies, RPC only) |
 | III Permission-driven roles | Pass (`role_permissions`) |
-| IV Versioned changes | Pass (`game_history`, `expected_version`) |
+| IV Versioned changes | Pass (`session_history`, `expected_version`) |
 | V No secrets in git | Pass (seed uses placeholder) |
 | VI Simple static front end | Pass |
 
@@ -26,10 +26,10 @@ specs/001-badminton-tracker/{spec,plan,research,data-model,quickstart,tasks}.md
 specs/001-badminton-tracker/contracts/rpc.md
 supabase/migrations/   timestamped SQL, applied with `supabase db push --remote`
   20261219000001_schema.sql, 20261219000002_permissions.sql, 20261219000003_revoke_trigger_fn.sql
-  (next: auth, users, games, public reads)
+  (next: auth, users, sessions, public reads)
 db/seed_super_admin.sql   placeholder passcode, run manually (not a migration, never committed with real values)
 db/tests.sql               allow/deny matrix
-index.html                live games + login + my games + history
+index.html                live sessions + login + my sessions + history
 admin.html                super admin user management
 assets/app.js             supabase client, session, rpc helpers
 assets/style.css          shared styles (Spotify-inspired dark theme, see /DESIGN.md)
@@ -37,11 +37,11 @@ assets/style.css          shared styles (Spotify-inspired dark theme, see /DESIG
 
 ## Phases
 1. **Foundation**: schema, lockdown, permissions seed, `can()`.
-2. **Auth**: login, sessions, lockout, super admin seed.
+2. **Auth**: login, login sessions, lockout, super admin seed.
 3. **Users + admin page**: user RPCs, `admin.html`.
-4. **Games + matches**: RPCs with version and history writer.
-5. **Public + private reads**: live polling, my games, history.
-6. **UI**: `index.html` (live, login, my games, create game, History button), shared `app.js`.
+4. **Sessions + matches**: RPCs with version and history writer.
+5. **Public + private reads**: live polling, my sessions, history.
+6. **UI**: `index.html` (live, login, my sessions, create session, History button), shared `app.js`.
 7. **Verification and deploy**: test script, GitHub Pages setup, quickstart run-through.
 
 ## Risks

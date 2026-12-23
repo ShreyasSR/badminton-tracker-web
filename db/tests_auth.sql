@@ -14,7 +14,7 @@ begin
   tok := r->>'token';
 
   assert public.whoami(tok)->>'username' = 't_player', 'whoami works';
-  assert (select token_hash from public.sessions limit 1) <> tok, 'token stored hashed';
+  assert (select token_hash from public.login_sessions limit 1) <> tok, 'token stored hashed';
 
   perform public.logout(tok);
   ok := false;
@@ -66,7 +66,7 @@ begin
     assert (public.change_passcode(tok, 'goodpass1', '591834')->>'ok')::boolean, 'change succeeds (legacy passcode -> 6 digits)';
     assert public.whoami(tok)->>'username' = 't_player', 'current session stays logged in';
     ok := false; begin perform public.whoami(tok2); exception when others then ok := sqlerrm = 'unauthenticated'; end;
-    assert ok, 'other sessions are signed out';
+    assert ok, 'other logins are signed out';
     assert public.login('t_player', 'goodpass1')->>'error' = 'invalid_credentials', 'old passcode no longer works';
     assert (public.login('t_player', '591834')->>'ok')::boolean, 'new passcode works';
     -- failed attempts feed the lockout

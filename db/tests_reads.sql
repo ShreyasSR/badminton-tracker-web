@@ -10,7 +10,7 @@ exception when others then
 end $$;
 
 create or replace function pg_temp.titled(p_list jsonb, p_title text) returns jsonb
-language sql as $f$ select e from jsonb_array_elements(p_list) e where e->'game'->>'title' = p_title limit 1 $f$;
+language sql as $f$ select e from jsonb_array_elements(p_list) e where e->'session'->>'title' = p_title limit 1 $f$;
 
 do $$
 declare
@@ -33,80 +33,80 @@ begin
   t_1  := public.login('r_p1', 'passcode1')->>'token';
   t_5  := public.login('r_p5', 'passcode1')->>'token';
 
-  g := public.create_game(t_a, 'Live', array[p1,p2]::uuid[]);
-  live := (g->'game'->>'id')::uuid;
+  g := public.create_session(t_a, 'Live', array[p1,p2]::uuid[]);
+  live := (g->'session'->>'id')::uuid;
   g := public.add_match(t_1, live, array[p1]::uuid[], array[p2]::uuid[], 21, 10, 1);
   g := public.add_match(t_1, live, array[p2]::uuid[], array[p1]::uuid[], 21, 19, 2);
 
-  g := public.create_game(t_a, 'Closed', array[p1,p2]::uuid[]);
-  shut := (g->'game'->>'id')::uuid;
-  perform public.close_game(t_a, shut, 1);
+  g := public.create_session(t_a, 'Closed', array[p1,p2]::uuid[]);
+  shut := (g->'session'->>'id')::uuid;
+  perform public.close_session(t_a, shut, 1);
 
-  g := public.create_game(t_a, 'Expired', array[p1,p2]::uuid[]);
-  old := (g->'game'->>'id')::uuid;
-  update public.games set expires_at = now() - interval '1 minute' where id = old;
+  g := public.create_session(t_a, 'Expired', array[p1,p2]::uuid[]);
+  old := (g->'session'->>'id')::uuid;
+  update public.sessions set expires_at = now() - interval '1 minute' where id = old;
 
   -- public live list -------------------------------------------------------
-  r := jsonb_build_array(pg_temp.titled(public.get_live_games(), 'Live'));
-  assert r->0 is not null and r->0 <> 'null'::jsonb, 'live game is public';
-  assert pg_temp.titled(public.get_live_games(), 'Closed') is null and pg_temp.titled(public.get_live_games(), 'Expired') is null, 'closed and expired games are not public';
-  txt := public.get_live_games()::text;
+  r := jsonb_build_array(pg_temp.titled(public.get_live_sessions(), 'Live'));
+  assert r->0 is not null and r->0 <> 'null'::jsonb, 'live session is public';
+  assert pg_temp.titled(public.get_live_sessions(), 'Closed') is null and pg_temp.titled(public.get_live_sessions(), 'Expired') is null, 'closed and expired sessions are not public';
+  txt := public.get_live_sessions()::text;
   assert position(p1::text in txt) = 0 and position(p2::text in txt) = 0 and position(ada::text in txt) = 0, 'no user ids in public output';
-  assert not (r->0->'game' ? 'created_by'), 'no created_by in public output';
+  assert not (r->0->'session' ? 'created_by'), 'no created_by in public output';
   assert r->0->'standings'->0->>'name' is not null and jsonb_array_length(r->0->'matches') = 2, 'public has names, matches, standings';
   assert r->0->'matches'->0->'team_a'->0->>'name' is not null, 'public match has player names';
 
   -- token-aware live list and participant picker -----------------------------
-  r := jsonb_build_array(pg_temp.titled(public.get_live_games(t_1), 'Live'));
+  r := jsonb_build_array(pg_temp.titled(public.get_live_sessions(t_1), 'Live'));
   assert r->0->'players'->0 ? 'user_id', 'participant gets full live payload';
-  r := jsonb_build_array(pg_temp.titled(public.get_live_games(t_5), 'Live'));
+  r := jsonb_build_array(pg_temp.titled(public.get_live_sessions(t_5), 'Live'));
   assert not (r->0->'players'->0 ? 'user_id'), 'non-participant gets public live payload';
-  assert pg_temp.fails('select public.get_live_games(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'bad token rejected';
+  assert pg_temp.fails('select public.get_live_sessions(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'bad token rejected';
   assert jsonb_array_length(public.list_players(t_a)) >= 6, 'admin can list players';
   assert pg_temp.fails(format('select public.list_players(%L)', t_1), 'forbidden'), 'player cannot list players';
 
-  -- my_games -----------------------------------------------------------------
-  assert jsonb_array_length(public.my_games(t_1)) = 3, 'participant sees own games (live, closed, expired)';
-  assert jsonb_array_length(public.my_games(t_5)) = 0, 'non-participant sees none';
-  assert jsonb_array_length(public.my_games(t_b)) = 0, 'other admin sees none';
-  assert jsonb_array_length(public.my_games(t_a)) = 3, 'owner admin sees own';
-  assert jsonb_array_length(public.my_games(t_sa)) >= 3, 'super admin sees all (including other users'' games)';
-  assert pg_temp.fails('select public.my_games(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'my_games needs login';
+  -- my_sessions -----------------------------------------------------------------
+  assert jsonb_array_length(public.my_sessions(t_1)) = 3, 'participant sees own sessions (live, closed, expired)';
+  assert jsonb_array_length(public.my_sessions(t_5)) = 0, 'non-participant sees none';
+  assert jsonb_array_length(public.my_sessions(t_b)) = 0, 'other admin sees none';
+  assert jsonb_array_length(public.my_sessions(t_a)) = 3, 'owner admin sees own';
+  assert jsonb_array_length(public.my_sessions(t_sa)) >= 3, 'super admin sees all (including other users'' sessions)';
+  assert pg_temp.fails('select public.my_sessions(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'my_sessions needs login';
 
-  -- get_game -------------------------------------------------------------------
-  r := public.get_game(live);
-  assert r->'players'->0 ? 'name' and not (r->'players'->0 ? 'user_id'), 'anon sees public form of live game';
-  assert pg_temp.fails(format('select public.get_game(%L)', shut), 'not_found'), 'anon cannot see closed game';
-  assert pg_temp.fails(format('select public.get_game(%L, %L)', shut, t_5), 'not_found'), 'non-participant cannot see closed game';
-  assert pg_temp.fails(format('select public.get_game(%L, %L)', shut, t_b), 'not_found'), 'other admin cannot see closed game';
-  assert (public.get_game(shut, t_1)->'game'->>'title') = 'Closed', 'participant sees closed game';
-  assert (public.get_game(old, t_a)->'game'->>'title') = 'Expired', 'owner sees expired game';
-  assert (public.get_game(live, t_1)->'players'->0 ? 'user_id'), 'participants get full payload';
-  assert pg_temp.fails(format('select public.get_game(%L)', gen_random_uuid()), 'not_found'), 'unknown game';
+  -- get_session -------------------------------------------------------------------
+  r := public.get_session(live);
+  assert r->'players'->0 ? 'name' and not (r->'players'->0 ? 'user_id'), 'anon sees public form of live session';
+  assert pg_temp.fails(format('select public.get_session(%L)', shut), 'not_found'), 'anon cannot see closed session';
+  assert pg_temp.fails(format('select public.get_session(%L, %L)', shut, t_5), 'not_found'), 'non-participant cannot see closed session';
+  assert pg_temp.fails(format('select public.get_session(%L, %L)', shut, t_b), 'not_found'), 'other admin cannot see closed session';
+  assert (public.get_session(shut, t_1)->'session'->>'title') = 'Closed', 'participant sees closed session';
+  assert (public.get_session(old, t_a)->'session'->>'title') = 'Expired', 'owner sees expired session';
+  assert (public.get_session(live, t_1)->'players'->0 ? 'user_id'), 'participants get full payload';
+  assert pg_temp.fails(format('select public.get_session(%L)', gen_random_uuid()), 'not_found'), 'unknown session';
 
   -- history -----------------------------------------------------------------------
-  r := public.get_game_history(t_1, live);
+  r := public.get_session_history(t_1, live);
   assert jsonb_array_length(r) = 3 and (r->0->>'version')::int = 3, 'history newest first';
   assert r->0->>'action' = 'match_added' and r->0->>'actor_name' = 'P1', 'history entry fields';
   assert not (r->0 ? 'snapshot'), 'history list has no snapshots';
-  assert jsonb_array_length(public.get_game_history(t_a, live)) = 3, 'owner admin reads history';
-  assert jsonb_array_length(public.get_game_history(t_sa, live)) = 3, 'super admin reads history';
-  assert pg_temp.fails(format('select public.get_game_history(%L,%L)', t_5, live), 'forbidden'), 'non-participant cannot read history';
-  assert pg_temp.fails(format('select public.get_game_history(%L,%L)', t_b, live), 'forbidden'), 'other admin cannot read history';
-  assert pg_temp.fails(format('select public.get_game_history(%L,%L)', 'bogus-bogus-bogus-bogus', live), 'unauthenticated'), 'history needs login';
+  assert jsonb_array_length(public.get_session_history(t_a, live)) = 3, 'owner admin reads history';
+  assert jsonb_array_length(public.get_session_history(t_sa, live)) = 3, 'super admin reads history';
+  assert pg_temp.fails(format('select public.get_session_history(%L,%L)', t_5, live), 'forbidden'), 'non-participant cannot read history';
+  assert pg_temp.fails(format('select public.get_session_history(%L,%L)', t_b, live), 'forbidden'), 'other admin cannot read history';
+  assert pg_temp.fails(format('select public.get_session_history(%L,%L)', 'bogus-bogus-bogus-bogus', live), 'unauthenticated'), 'history needs login';
 
   -- historical state ------------------------------------------------------------------
-  r := public.get_game_version(t_1, live, 1);
-  assert jsonb_array_length(r->'matches') = 0 and r->>'action' = 'game_created', 'v1 had no matches';
+  r := public.get_session_version(t_1, live, 1);
+  assert jsonb_array_length(r->'matches') = 0 and r->>'action' = 'session_created', 'v1 had no matches';
   assert (r->'standings'->0->>'played')::int = 0, 'v1 standings empty';
-  r := public.get_game_version(t_1, live, 2);
+  r := public.get_session_version(t_1, live, 2);
   assert jsonb_array_length(r->'matches') = 1 and (r->'standings'->0->>'name') = 'P1' and (r->'standings'->0->>'won')::int = 1, 'v2 standings: P1 leads 1-0';
-  r := public.get_game_version(t_1, live, 3);
+  r := public.get_session_version(t_1, live, 3);
   assert jsonb_array_length(r->'matches') = 2 and (r->'standings'->0->>'won')::int = 1, 'v3 standings: 1-1 each';
   assert (r->'standings'->0->>'name') = 'P1', 'v3 tiebreak on point difference puts P1 first';
-  assert r->'standings' = public.get_game(live, t_1)->'standings', 'latest version matches live standings (SC-004)';
-  assert pg_temp.fails(format('select public.get_game_version(%L,%L,99)', t_1, live), 'not_found'), 'unknown version';
-  assert pg_temp.fails(format('select public.get_game_version(%L,%L,1)', t_5, live), 'forbidden'), 'version read is permission checked';
+  assert r->'standings' = public.get_session(live, t_1)->'standings', 'latest version matches live standings (SC-004)';
+  assert pg_temp.fails(format('select public.get_session_version(%L,%L,99)', t_1, live), 'not_found'), 'unknown version';
+  assert pg_temp.fails(format('select public.get_session_version(%L,%L,1)', t_5, live), 'forbidden'), 'version read is permission checked';
 
   raise exception 'TESTS_PASSED';
 end $$;

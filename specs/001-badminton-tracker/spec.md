@@ -3,52 +3,52 @@
 **Feature Branch**: `001-badminton-tracker`
 **Created**: 2026-12-19
 **Status**: Draft (design agreed, schema not yet applied)
-**Input**: Host the existing single-file Badminton Tracker on GitHub Pages with Supabase storage, role-based users, time-boxed games, and per-game version history.
+**Input**: Host the existing single-file Badminton Tracker on GitHub Pages with Supabase storage, role-based users, time-boxed sessions, and per-session version history.
 
 ## User Scenarios & Testing
 
-### User Story 1 - Watch live games without logging in (Priority: P1)
-Anyone opening the GitHub Pages site sees all currently live games, their matches, and standings, refreshed automatically.
+### User Story 1 - Watch live sessions without logging in (Priority: P1)
+Anyone opening the GitHub Pages site sees all currently live sessions, their matches, and standings, refreshed automatically.
 
 **Why P1**: It is the original app's core value and needs no auth.
-**Independent Test**: With one open game in the DB, an anonymous browser shows it and updates within ~1 minute of a new match.
+**Independent Test**: With one open session in the DB, an anonymous browser shows it and updates within ~1 minute of a new match.
 
 **Acceptance Scenarios**
-1. **Given** a game is open and under 4 hours old, **When** anyone loads the site, **Then** it appears under "Live" with standings.
-2. **Given** a game is closed or older than 4 hours, **When** an anonymous visitor loads the site, **Then** it is not shown.
+1. **Given** a session is open and under 4 hours old, **When** anyone loads the site, **Then** it appears under "Live" with standings.
+2. **Given** a session is closed or older than 4 hours, **When** an anonymous visitor loads the site, **Then** it is not shown.
 3. **Given** a new match is added, **When** up to 60 seconds pass (or the viewer taps Refresh now / returns to the tab), **Then** viewers see it without reloading.
 
-### User Story 2 - Admin runs a game (Priority: P1)
-An admin logs in, creates a game, adds participants (existing users), and closes it when done.
+### User Story 2 - Admin runs a session (Priority: P1)
+An admin logs in, creates a session, adds participants (existing users), and closes it when done.
 
 **Acceptance Scenarios**
-1. **Given** an admin is logged in, **When** they create a game with 2+ participants, **Then** it is live with `expires_at = now + 4h` and version 1.
-2. **Given** an admin owns a game, **When** they close it, **Then** status becomes `closed`, it leaves the public view, and a history entry is written.
-3. **Given** an admin did not create a game, **When** they try to edit or close it, **Then** the request is denied.
+1. **Given** an admin is logged in, **When** they create a session with 2+ participants, **Then** it is live with `expires_at = now + 4h` and version 1.
+2. **Given** an admin owns a session, **When** they close it, **Then** status becomes `closed`, it leaves the public view, and a history entry is written.
+3. **Given** an admin did not create a session, **When** they try to edit or close it, **Then** the request is denied.
 
 ### User Story 3 - Participants record and edit matches (Priority: P1)
-A player who is a participant of an open game adds matches (1v1, 1v2, 2v1 or 2v2 with scores) and corrects them.
+A player who is a participant of an open session adds matches (1v1, 1v2, 2v1 or 2v2 with scores) and corrects them.
 
 **Acceptance Scenarios**
-1. **Given** I am a participant of an open game, **When** I add a match whose players are all participants, **Then** it is saved and the version increments.
+1. **Given** I am a participant of an open session, **When** I add a match whose players are all participants, **Then** it is saved and the version increments.
 2. **Given** I am not a participant, **When** I try to add/edit a match, **Then** it is denied.
-3. **Given** the game is closed or expired, **When** a player tries to edit, **Then** it is denied.
+3. **Given** the session is closed or expired, **When** a player tries to edit, **Then** it is denied.
 4. **Given** I am a player (even a participant), **When** I try to delete a match, **Then** it is denied.
-5. **Given** my view is at version N and the game is now at N+1, **When** I submit with `expected_version = N`, **Then** I get a conflict error and the UI refreshes.
+5. **Given** my view is at version N and the session is now at N+1, **When** I submit with `expected_version = N`, **Then** I get a conflict error and the UI refreshes.
 
 ### User Story 4 - Players see their own history (Priority: P2)
-A logged-in user sees every finished game they participated in, with standings and matches.
+A logged-in user sees every finished session they participated in, with standings and matches.
 
 **Acceptance Scenarios**
-1. **Given** I participated in 3 finished games, **When** I open "My games", **Then** I see exactly those 3.
-2. **Given** a finished game I was not part of, **When** I look for it, **Then** it is not visible to me (unless I'm its owning admin or super admin).
+1. **Given** I participated in 3 finished sessions, **When** I open "My sessions", **Then** I see exactly those 3.
+2. **Given** a finished session I was not part of, **When** I look for it, **Then** it is not visible to me (unless I'm its owning admin or super admin).
 
-### User Story 5 - Per-game edit history (Priority: P2)
-On any game I can view, a **History** button opens a timeline: version, time, actor, action, and what changed (before → after). I can inspect the game state at any version.
+### User Story 5 - Per-session edit history (Priority: P2)
+On any session I can view, a **History** button opens a timeline: version, time, actor, action, and what changed (before → after). I can inspect the session state at any version.
 
 **Acceptance Scenarios**
 1. **Given** a match score was changed from 21–18 to 21–19, **When** I open History, **Then** that version shows both values and who changed it.
-2. **Given** a game has versions 1..7, **When** I pick version 4, **Then** I see the game state as of v4.
+2. **Given** a session has versions 1..7, **When** I pick version 4, **Then** I see the session state as of v4.
 
 ### User Story 6 - Super admin manages users (Priority: P1)
 A super admin uses `admin.html`, logs in with username + passcode, and adds, edits, deactivates, resets passcodes of, and deletes users. The super admin chooses the username at creation.
@@ -60,14 +60,14 @@ A super admin uses `admin.html`, logs in with username + passcode, and adds, edi
 4. **Given** I'm the last super admin, **When** I try to delete or demote myself, **Then** it is rejected.
 
 ### User Story 7 - Super admin operates on everything (Priority: P2)
-Super admin can view, edit, close, and delete any game, including after the 4-hour window.
+Super admin can view, edit, close, and delete any session, including after the 4-hour window.
 
 ### User Story 8 - Find and add players by search (Priority: P2)
-When creating or editing a game, the admin searches players by display name or username, picks from results that show both, and sees the selection as removable chips.
+When creating or editing a session, the admin searches players by display name or username, picks from results that show both, and sees the selection as removable chips.
 
 **Acceptance Scenarios**
 1. **Given** users "Chenduran (@chenduran)" and "Yeshwanth (@yeshbobba)", **When** I type `bobba` or `yesh`, **Then** Yeshwanth appears with name and @username in different colours.
-2. **Given** a participant already has matches in the game, **When** I edit the game, **Then** their chip has no remove button.
+2. **Given** a participant already has matches in the session, **When** I edit the session, **Then** their chip has no remove button.
 
 ### User Story 9 - Scannable sections with filters (Priority: P2)
 Every screen is organised in bordered sections with headers. Standings, matches and history scroll inside their section. The match list has a filter drawer with two panes: **Player** (singles) and **Pair** (two players who were on the same team). The logged-in user's own player entry and pairs are listed first. The same filter narrows the history.
@@ -77,17 +77,17 @@ Every screen is organised in bordered sections with headers. Standings, matches 
 2. **Given** Alex and Sam played doubles together twice, **When** I choose the pair Alex & Sam, **Then** only those two matches are shown (same team, either side).
 3. **Given** I am logged in as Sam, **Then** Sam and every pair containing Sam are at the top of the lists.
 
-### User Story 10 - Scheduled games (Priority: P2)
-A super admin can create a game that starts up to 7 days in the future. Upcoming games show publicly in an "Upcoming" section (read-only). Matches can be added once the game starts, and the 4-hour window runs from the start time.
+### User Story 10 - Scheduled sessions (Priority: P2)
+A super admin can create a session that starts up to 7 days in the future. Upcoming sessions show publicly in an "Upcoming" section (read-only). Matches can be added once the session starts, and the 4-hour window runs from the start time.
 
 **Acceptance Scenarios**
-1. **Given** I am super admin, **When** I schedule a game for tomorrow 18:00, **Then** it is listed as Upcoming with `expires_at = starts_at + 4h`.
+1. **Given** I am super admin, **When** I schedule a session for tomorrow 18:00, **Then** it is listed as Upcoming with `expires_at = starts_at + 4h`.
 2. **Given** a start time more than 7 days ahead or in the past, **Then** it is rejected.
 3. **Given** I am an admin (not super admin), **When** I pass a start time, **Then** it is denied.
-4. **Given** an upcoming game, **When** a player tries to add a match, **Then** it is denied with `not_started`.
-5. **Given** an upcoming game, **When** the owner edits the title or participants or cancels (closes) it, **Then** it works and is versioned.
+4. **Given** an upcoming session, **When** a player tries to add a match, **Then** it is denied with `not_started`.
+5. **Given** an upcoming session, **When** the owner edits the title or participants or cancels (closes) it, **Then** it works and is versioned.
 
-### User Story 11 - Add a missing player while creating a game (Priority: P2)
+### User Story 11 - Add a missing player while creating a session (Priority: P2)
 When a search in the player picker finds nobody, an admin can add that person as a new user right there (all fields), and the new user is selected automatically.
 
 **Acceptance Scenarios**
@@ -100,7 +100,7 @@ When a search in the player picker finds nobody, an admin can add that person as
 Any logged-in user can change their own passcode from the Account screen by entering the current passcode and a new one twice.
 
 **Acceptance Scenarios**
-1. **Given** I enter my correct current passcode and a valid new one, **Then** it changes, I stay logged in, and my other sessions are signed out.
+1. **Given** I enter my correct current passcode and a valid new one, **Then** it changes, I stay logged in, and my other logins are signed out.
 2. **Given** a wrong current passcode, **Then** it is rejected and counts toward the login lockout (5 failures in 10 minutes).
 3. **Given** a new passcode shorter than 6 characters, the same as the current one, or a confirmation that does not match, **Then** it is rejected.
 
@@ -114,55 +114,55 @@ Passcodes are exactly 6 digits. Wherever a passcode is set, a prompt asks the us
 4. **Given** an existing user whose old passcode is not 6 digits, **Then** they can still log in, and must use 6 digits the next time they change it.
 
 ### User Story 14 - Time present per player (Priority: P2)
-Admins record when each player was present (several batches allowed). An admin-only view shows, per player, time present, actual matches played, and the fair share of matches for that time, so latecomers and people who stepped away cannot claim extra games.
+Admins record when each player was present (several batches allowed). An admin-only view shows, per player, time present, actual matches played, and the fair share of matches for that time, so latecomers and people who stepped away cannot claim extra sessions.
 
 **Acceptance Scenarios**
-1. **Given** a live game, **When** an admin taps Check in for a player (or Check in all), **Then** a batch starts at the server time.
+1. **Given** a live session, **When** an admin taps Check in for a player (or Check in all), **Then** a batch starts at the server time.
 2. **Given** a player is checked in, **When** an admin taps Check out, **Then** the batch ends; checking in again starts a new batch.
-3. **Given** I am an admin of the game, **When** I edit times, **Then** I can change start and end of each batch, add batches and remove batches.
-4. **Given** 20 completed matches, a game 2h old, and a player present 1h, **Then** their fair share is 10.0 and the table shows Played, Fair share and the difference.
+3. **Given** I am an admin of the session, **When** I edit times, **Then** I can change start and end of each batch, add batches and remove batches.
+4. **Given** 20 completed matches, a session 2h old, and a player present 1h, **Then** their fair share is 10.0 and the table shows Played, Fair share and the difference.
 5. **Given** I am a player or a visitor, **Then** no attendance data is visible and there is no Check in button.
 
 ### User Story 15 - Match states and live counters (Priority: P1)
-A match is Scheduled, Live or Completed. A live match has +/− counters that anyone in the game can use.
+A match is Scheduled, Live or Completed. A live match has +/− counters that anyone in the session can use.
 
 **Acceptance Scenarios**
 1. **Given** the add-match form, **When** either score reaches 21, **Then** the state switches to Completed (unless I pick another state).
-2. **Given** a live match, **When** any participant of the game (not only the four players) taps + on a side, **Then** that side's score goes up by 1; − lowers it by 1 (not below 0).
+2. **Given** a live match, **When** any participant of the session (not only the four players) taps + on a side, **Then** that side's score goes up by 1; − lowers it by 1 (not below 0).
 3. **Given** a side has 21 or more AND leads by at least 2 (e.g. 21–19, 25–23), **Then** "Complete match" is highlighted; at 21–20 or 20–20 it is not highlighted. Tapping Complete always works when the scores differ.
 4. **Given** a live counter is at 50, **Then** + does nothing further; scores can never exceed 50 (counters, add-match and edit-match forms, and the database).
-5. **Given** counters are used, **Then** no per-point sequence is stored and the game version does not change.
+5. **Given** counters are used, **Then** no per-point sequence is stored and the session version does not change.
 6. **Given** standings, **Then** only Completed matches count.
 
 ### User Story 16 - No-shows, checked-in-only selection, visible admins (Priority: P1)
-Players who never check in are marked No-Show. Only checked-in players can be picked for a match. Everyone can see who the game's admins are.
+Players who never check in are marked No-Show. Only checked-in players can be picked for a match. Everyone can see who the session's admins are.
 
 **Acceptance Scenarios**
-1. **Given** a game has ended (closed or its 4 hours are over), **When** a player never had a check-in batch, **Then** they show as No-Show automatically.
-2. **Given** an active game, **When** an admin taps "No-show" for a player with no batches, **Then** the player shows as No-Show; **When** the admin checks them in later, **Then** the No-Show is cleared.
+1. **Given** a session has ended (closed or its 4 hours are over), **When** a player never had a check-in batch, **Then** they show as No-Show automatically.
+2. **Given** an active session, **When** an admin taps "No-show" for a player with no batches, **Then** the player shows as No-Show; **When** the admin checks them in later, **Then** the No-Show is cleared.
 3. **Given** a player who was present and left (Away), **Then** they cannot be marked No-Show.
 4. **Given** the match form, **Then** only players currently checked in are listed, with a light note "Only checked-in players are shown here. An admin needs to check in the others." until everyone is checked in. When nobody is checked in it says so.
 5. **Given** I edit an existing match, **Then** its current players stay selectable even if they have since checked out.
-6. **Given** any visitor, **Then** the card shows the game's admins (the owner admin, every admin or super admin playing in the game, and the super admins) with a gear-and-wrench icon, and the same icon appears next to an admin's name wherever players are listed.
+6. **Given** any visitor, **Then** the card shows the session's admins (the owner admin, every admin or super admin playing in the session, and the super admins) with a gear-and-wrench icon, and the same icon appears next to an admin's name wherever players are listed.
 
-### User Story 17 - Game end time, grace period, auto check-out (Priority: P1)
-A game has an end time. Matches can still be added for 30 minutes after it. When the game ends, everyone is checked out automatically.
+### User Story 17 - Session end time, grace period, auto check-out (Priority: P1)
+A session has an end time. Matches can still be added for 30 minutes after it. When the session ends, everyone is checked out automatically.
 
 **Acceptance Scenarios**
-1. **Given** I create a game, **Then** I can set its end time (default 2 hours after the start, between 15 minutes and 3.5 hours).
-2. **Given** a game ends at 20:00, **When** it is 20:20, **Then** the card says the game has ended and entries close in 10 minutes, and players can still add matches; **When** it is 20:31, **Then** adding is refused.
+1. **Given** I create a session, **Then** I can set its end time (default 2 hours after the start, between 15 minutes and 3.5 hours).
+2. **Given** a session ends at 20:00, **When** it is 20:20, **Then** the card says the session has ended and entries close in 10 minutes, and players can still add matches; **When** it is 20:31, **Then** adding is refused.
 3. **Given** players were still checked in at 20:00, **Then** at the end time they count as checked out at 20:00: no attendance time accrues after the end.
-4. **Given** the game has ended, **Then** Check in, Check out and No-show are rejected, and the match form lists the players who attended (not only those "here" at that instant) with a note giving the time entries close.
-5. **Given** I am the owner or super admin and the game is still running, **When** I change the end time in Edit game, **Then** it is versioned in History; a super admin may also correct it afterwards.
-6. **Given** the PlayZone game of 19 Dec, **Then** its end time is 20:00 IST and all attendance batches end at 20:00 IST.
+4. **Given** the session has ended, **Then** Check in, Check out and No-show are rejected, and the match form lists the players who attended (not only those "here" at that instant) with a note giving the time entries close.
+5. **Given** I am the owner or super admin and the session is still running, **When** I change the end time in Edit session, **Then** it is versioned in History; a super admin may also correct it afterwards.
+6. **Given** the PlayZone session of 19 Dec, **Then** its end time is 20:00 IST and all attendance batches end at 20:00 IST.
 
-### User Story 18 - Past games (Priority: P2)
-A super admin can create a game that already happened by choosing its start and end time, then fill in its matches afterwards. The ability is a permission (`backdate_games`), so it can be given to admins later without code changes.
+### User Story 18 - Past sessions (Priority: P2)
+A super admin can create a session that already happened by choosing its start and end time, then fill in its matches afterwards. The ability is a permission (`backdate_sessions`), so it can be given to admins later without code changes.
 
 **Acceptance Scenarios**
-1. **Given** I am a super admin, **When** I choose "Past game" with start 3 days ago 18:00 and end 20:00, **Then** the game is created with those times and stays open for entries for 24 hours.
-2. **Given** I am an admin without the permission, **Then** past start times are refused; **When** `backdate_games` is granted to the admin role, **Then** the same action works.
-3. **Given** a past game, **Then** it does not appear on the public Live tab, appears under My games for its participants, owner and super admins, and its match form lists all participants (nobody could have checked in).
+1. **Given** I am a super admin, **When** I choose "Past session" with start 3 days ago 18:00 and end 20:00, **Then** the session is created with those times and stays open for entries for 24 hours.
+2. **Given** I am an admin without the permission, **Then** past start times are refused; **When** `backdate_sessions` is granted to the admin role, **Then** the same action works.
+3. **Given** a past session, **Then** it does not appear on the public Live tab, appears under My sessions for its participants, owner and super admins, and its match form lists all participants (nobody could have checked in).
 4. **Given** a start more than a year in the past, **Then** it is refused.
 
 ### User Story 19 - Repeat matches quickly (Priority: P2)
@@ -170,61 +170,79 @@ Groups often replay the same combination. Every match has a repeat button that o
 
 **Acceptance Scenarios**
 1. **Given** a match with A & B against C & D, **When** I tap the repeat (curved arrow) icon on it, **Then** Add match opens with A & B on Team A and C & D on Team B, scores empty.
-2. **Given** the Add match form, **When** I tap "Repeat last", **Then** the teams of the game's most recent match are selected.
-3. **Given** the game has no matches yet, **Then** "Repeat last" is disabled.
+2. **Given** the Add match form, **When** I tap "Repeat last", **Then** the teams of the session's most recent match are selected.
+3. **Given** the session has no matches yet, **Then** "Repeat last" is disabled.
 
-### User Story 20 - Rename a game (Priority: P2)
-The owner admin can rename a current game, and a super admin can rename any game, including finished and past ones, with a quick pencil on the game card.
+### User Story 20 - Rename a session (Priority: P2)
+The owner admin can rename a current session, and a super admin can rename any session, including finished and past ones, with a quick pencil on the session card.
 
 **Acceptance Scenarios**
-1. **Given** I am the owner admin of a running, upcoming or in-grace game, **When** I tap the pencil next to its title and save, **Then** the title changes and History shows "Renamed game" with before → after.
-2. **Given** a game that is closed or whose entry window has ended, **Then** the owner admin has no pencil and the server refuses; **Then** a super admin does have it and can rename it.
-3. **Given** another admin who does not own the game, or a player, **Then** there is no pencil and the server refuses.
+1. **Given** I am the owner admin of a running, upcoming or in-grace session, **When** I tap the pencil next to its title and save, **Then** the title changes and History shows "Renamed session" with before → after.
+2. **Given** a session that is closed or whose entry window has ended, **Then** the owner admin has no pencil and the server refuses; **Then** a super admin does have it and can rename it.
+3. **Given** another admin who does not own the session, or a player, **Then** there is no pencil and the server refuses.
 4. **Given** an empty title or one longer than 60 characters, **Then** it is rejected and the form stays open with the message.
 
 ### User Story 21 - Enter a match by voice (Priority: P2)
 In Add match, an admin taps a microphone icon, says "Anish Naveen 21, Shreyas Yeshwanth 10", taps again (or waits 10 seconds), and the teams and scores are filled in. They only check and tap Add match.
 
 **Acceptance Scenarios**
-1. **Given** I may add matches to a game and have voice permission, **When** I record a result and stop, **Then** a processing animation shows, then Team A, Team B, both scores and the state Completed are filled in, and nothing is saved until I tap Add match.
+1. **Given** I may add matches to a session and have voice permission, **When** I record a result and stop, **Then** a processing animation shows, then Team A, Team B, both scores and the state Completed are filled in, and nothing is saved until I tap Add match.
 2. **Given** I keep recording, **Then** it stops by itself at the maximum length (`VOICE_MAX_SECONDS`, 10) and a countdown shows the time left.
 3. **Given** the answer takes longer than `VOICE_TIMEOUT_MS` (10 s), **Then** the request is cancelled and I see a clear "took too long" message; the form is unchanged.
-4. **Given** silence, a too-short clip, something that is not a match result, names that cannot be matched, a revoked session, a closed game, a busy or failing service, no network, a blocked microphone or an unsupported browser, **Then** each shows its own message inside the form and nothing is overwritten.
+4. **Given** silence, a too-short clip, something that is not a match result, names that cannot be matched, a revoked session, a closed session, a busy or failing service, no network, a blocked microphone or an unsupported browser, **Then** each shows its own message inside the form and nothing is overwritten.
 5. **Given** the model is unsure about some parts, **Then** the form is still filled and a warning names what to check (Team A, Team B, Team A score, Team B score).
 6. **Given** a plain player or a visitor, **Then** there is no microphone and the server refuses.
 7. **Given** I already used my daily limit, **Then** I am told so and nothing is sent to the voice service.
 
+### Terminology (2026-12-23)
+A **session** is one booking (what was earlier called a game). A **match** is one contest to the points target inside a session. A **login session** is a signed-in browser (`login_sessions`). Code, database, API and screens all use these words.
+
+### Redesign roadmap (2026-12-23, from user feedback)
+Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 30 is valid, including 11 and 15 point games, one point wins and matches cut short; a match ending level is saved as a **draw** (played, no winner); 21 / win by 2 / cap 30 is only the default used by helpers; fair play hints are admin only; players see only their own stats.
+
+| Phase | Scope |
+|---|---|
+| 0 | Rename game to session everywhere (no behaviour change) |
+| 1 | Tied ranks, no nested scrolling or cut-off table, full names, less clutter, ended-session wording, score cap 30, draws, "Schedule" label |
+| 2 | Split `index.html`; fast match entry (pairing cards, tap winner, loser score chips, team colours, specific save button, rematch / next match) |
+| 3 | Personal result on session cards; own stats profile |
+| 4 | Manage mode, delete with undo, recent players and repeat session, venue field, duration chips, bottom bar |
+| 5 | Courtside live scoring screen |
+| 6 | Visual identity and shareable recap image |
+
+- **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
+
 ### Edge Cases
 - Window expires mid-edit: the write fails with `window_expired`.
 - Deleting a user who has match history: their matches remain, shown by the stored display name (FK `ON DELETE SET NULL` plus `display_name` snapshot).
-- Deleting a game removes its matches and history (hard delete, super admin only, confirmed in UI).
+- Deleting a session removes its matches and history (hard delete, super admin only, confirmed in UI).
 - Login brute force: 5 failures per username in 10 minutes locks that username for 10 minutes.
 - Ties are not allowed. Each team has 1 or 2 players, so the only formats are 1v1, 1v2, 2v1 and 2v2 (any other combination is rejected), and a player cannot be on both teams.
-- Deactivated users cannot log in; existing sessions are revoked.
+- Deactivated users cannot log in; existing logins are revoked.
 
 ## Requirements
 
 ### Functional Requirements
-- **FR-001**: Anonymous visitors MUST see live games (open and `starts_at <= now() < expires_at`) and upcoming games (open and `starts_at > now()`) read-only, via a polled public function.
+- **FR-001**: Anonymous visitors MUST see live sessions (open and `starts_at <= now() < expires_at`) and upcoming sessions (open and `starts_at > now()`) read-only, via a polled public function.
 - **FR-002**: Login MUST use username + passcode; passcodes are bcrypt-hashed (min 6 chars); success returns a session token (30-day expiry, stored hashed).
 - **FR-003**: Usernames MUST be chosen by the super admin at creation, unique case-insensitively, matching `^[A-Za-z0-9_.-]{3,24}$`.
 - **FR-004**: `super_admin` MAY create, edit, deactivate, reset passcodes of, and delete any user. `admin` holds `add_users` and `edit_users` but only for users whose role is `player` (see FR-025). Only `super_admin` holds `delete_users`. This is enforced through the `roles` / `permissions` / `role_permissions` tables, with permissions `add_users`, `edit_users`, `delete_users`.
-- **FR-005**: A game MUST have an edit window that closes 30 minutes after its end time (`expires_at = ends_at + 30 min`; `starts_at` defaults to creation time). With the allowed end times this keeps the window at most 4 hours from the start. After that, or once closed, it is read-only for everyone except `super_admin`.
-- **FR-006**: Admins MAY create games and manage (edit, close, add participants, add or edit matches) only games they created. `super_admin` MAY do so on all games.
-- **FR-007**: Players MAY add and edit matches only in open games where they are a participant. Players MUST NOT delete matches or games. Match deletion is limited to the owning admin (own games) and `super_admin`.
-- **FR-008**: Only `super_admin` MAY delete games (`delete_games`) and users (`delete_users`).
-- **FR-009**: Every game mutation MUST increment `games.version` and append a `game_history` row containing actor, action, `changes` (before/after), and a full `snapshot` of the game at that version.
-- **FR-010**: Every mutating RPC on a game MUST take `expected_version` and fail with `version_conflict` on mismatch.
-- **FR-011**: Finished games MUST be visible only to participants, the owning admin, and `super_admin`, via `my_games`.
-- **FR-012**: The UI MUST provide a History button on each game that shows the version timeline, per-version changes, and the state at a chosen version.
+- **FR-005**: A session MUST have an edit window that closes 30 minutes after its end time (`expires_at = ends_at + 30 min`; `starts_at` defaults to creation time). With the allowed end times this keeps the window at most 4 hours from the start. After that, or once closed, it is read-only for everyone except `super_admin`.
+- **FR-006**: Admins MAY create sessions and manage (edit, close, add participants, add or edit matches) only sessions they created. `super_admin` MAY do so on all sessions.
+- **FR-007**: Players MAY add and edit matches only in open sessions where they are a participant. Players MUST NOT delete matches or sessions. Match deletion is limited to the owning admin (own sessions) and `super_admin`.
+- **FR-008**: Only `super_admin` MAY delete sessions (`delete_sessions`) and users (`delete_users`).
+- **FR-009**: Every session mutation MUST increment `sessions.version` and append a `session_history` row containing actor, action, `changes` (before/after), and a full `snapshot` of the session at that version.
+- **FR-010**: Every mutating RPC on a session MUST take `expected_version` and fail with `version_conflict` on mismatch.
+- **FR-011**: Finished sessions MUST be visible only to participants, the owning admin, and `super_admin`, via `my_sessions`.
+- **FR-012**: The UI MUST provide a History button on each session that shows the version timeline, per-version changes, and the state at a chosen version.
 - **FR-013**: Standings MUST be computed from matches (wins, played, win %, point difference), using the same ordering as the original tracker.
 - **FR-014**: A seed script MUST create the initial super admin without committing the passcode.
 - **FR-015**: `admin.html` MUST be a separate page, usable only by a logged-in `super_admin`.
-- **FR-016**: Choosing participants (new game, edit game) MUST use a search box matching display name or username. Results show the name and `@username` in different colours; selected players show as chips, removable unless they already have matches.
+- **FR-016**: Choosing participants (new session, edit session) MUST use a search box matching display name or username. Results show the name and `@username` in different colours; selected players show as chips, removable unless they already have matches.
 - **FR-017**: Form actions MUST sit in a footer: secondary (Cancel) on the left, primary (Save) on the right, right-aligned; on narrow screens they stack full width with the primary on top.
 - **FR-018**: Every screen MUST be organised into bordered sections with a header. Tables and lists longer than their section MUST scroll inside it (sticky table headers).
 - **FR-019**: The match list MUST offer a filter drawer with a Player pane and a Pair pane (pair = two players on the same team), each searchable, with the logged-in user's entries first. An active filter also narrows the history panel.
-- **FR-020**: Only users with `schedule_games` (super admin) MAY create a game with a future `starts_at`, at most 7 days ahead and not in the past. Upcoming games are `status='open' AND starts_at > now()`, are publicly listed read-only, allow title/participant edits and closing by the owner or super admin, and reject match writes with `not_started` (super admin API bypass; the UI hides it).
+- **FR-020**: Only users with `schedule_sessions` (super admin) MAY create a session with a future `starts_at`, at most 7 days ahead and not in the past. Upcoming sessions are `status='open' AND starts_at > now()`, are publicly listed read-only, allow title/participant edits and closing by the owner or super admin, and reject match writes with `not_started` (super admin API bypass; the UI hides it).
 - **FR-021**: `list_players` MUST also return `username`.
 - **FR-022**: Live data MUST refresh every 60 seconds while the tab is visible, on returning to the tab, after the user's own actions, and on a "Refresh now" button.
 - **FR-023**: The account entry in the top navigation MUST be a profile icon aligned to the right edge (log-in icon when logged out), not a text pill.
@@ -232,50 +250,50 @@ In Add match, an admin taps a microphone icon, says "Anish Naveen 21, Shreyas Ye
 - **FR-025**: `admin` MAY create users, edit users, deactivate them and reset their passcodes only when the target role is `player` (new role must also be `player`). Admins cannot touch admins or super admins, cannot assign other roles, and cannot delete users. `list_users` and `list_roles` for admins return players only.
 - **FR-027**: Any authenticated user MUST be able to change their own passcode via `change_passcode` (current passcode required, new passcode at least 6 characters and different). On success all of the user's other sessions are revoked and failed-attempt counters cleared. A wrong current passcode is recorded as a failed attempt for the lockout.
 - **FR-028**: Passcodes set through `create_user`, `reset_passcode`, `change_passcode` and the UI MUST be exactly 6 digits and MUST NOT be trivially guessable (one repeated digit, or a straight ascending/descending run such as 123456). Every passcode field in the UI MUST show the prompt: "Use a unique 6-digit passcode. Don't use anything personal or sensitive, such as your date of birth, card PIN or UPI PIN." Login MUST keep accepting existing passcodes of any format.
-- **FR-029**: Presence MUST be stored as batches (`game_presence`: player, start, optional end). Only users with `manage_presence` (owning admin, super admin) MAY check players in/out (server time) or set, add and remove batch times. Players have no check-in. Presence changes are audited with `created_by`/`updated_by`/`updated_at` and do NOT bump `games.version`.
-- **FR-030**: `get_attendance` (manage_presence only) MUST return per player: time present, actual completed matches played, fair share and difference. `elapsed` = `starts_at` to `min(now, closed_at or expires_at)`; present time is clipped to that range (an open batch runs to the end of the range); `fair share = completed matches in the game × present ÷ elapsed`; `diff = played − fair share`. The standings table shows these columns to such users only.
+- **FR-029**: Presence MUST be stored as batches (`session_presence`: player, start, optional end). Only users with `manage_presence` (owning admin, super admin) MAY check players in/out (server time) or set, add and remove batch times. Players have no check-in. Presence changes are audited with `created_by`/`updated_by`/`updated_at` and do NOT bump `sessions.version`.
+- **FR-030**: `get_attendance` (manage_presence only) MUST return per player: time present, actual completed matches played, fair share and difference. `elapsed` = `starts_at` to `min(now, closed_at or expires_at)`; present time is clipped to that range (an open batch runs to the end of the range); `fair share = completed matches in the session × present ÷ elapsed`; `diff = played − fair share`. The standings table shows these columns to such users only.
 - **FR-031**: A match has `status` in `scheduled | live | completed`. Completed requires different scores; scheduled/live may be level. Only completed matches count in standings, fair share and win/loss. The add-match form auto-selects Completed when either score is 21 or more.
-- **FR-032**: Live matches MUST offer per-side counters (large +1, small −1, range 0–50) to any participant of the game, the owning admin and the super admin (`score_matches`). Counter changes are atomic, are not versioned, produce no history rows, and store no sequence. The "Complete match" action is highlighted only when a side has at least 21 and leads by at least 2 (no auto-complete). Scores are limited to 0–50 everywhere, enforced by a database check as well as the UI.
-- **FR-033**: A player is **No-Show** when (a) the game has ended (`status='closed'` or `expires_at <= now()`) and the player has no presence batch (automatic, computed on read), or (b) an admin with `manage_presence` marked them while the game is active. Only players with no batches can be marked; checking a player in clears the mark. No-Show is visible to everyone as a tag next to the name in standings and player lists.
+- **FR-032**: Live matches MUST offer per-side counters (large +1, small −1, range 0–50) to any participant of the session, the owning admin and the super admin (`score_matches`). Counter changes are atomic, are not versioned, produce no history rows, and store no sequence. The "Complete match" action is highlighted only when a side has at least 21 and leads by at least 2 (no auto-complete). Scores are limited to 0–50 everywhere, enforced by a database check as well as the UI.
+- **FR-033**: A player is **No-Show** when (a) the session has ended (`status='closed'` or `expires_at <= now()`) and the player has no presence batch (automatic, computed on read), or (b) an admin with `manage_presence` marked them while the session is active. Only players with no batches can be marked; checking a player in clears the mark. No-Show is visible to everyone as a tag next to the name in standings and player lists.
 - **FR-034**: The match form MUST list only players currently checked in (open batch). Editing a match also keeps that match's existing players. A light note explains this until every participant is checked in; with nobody checked in it says an admin needs to check players in. This is a UI rule; the database does not reject matches with players who are not checked in, so admins can correct records.
-- **FR-035**: The game payload MUST expose to everyone `players[].here`, `players[].no_show` and `game.admins` (the owner admin first, then every active admin or super admin who is a participant, then the remaining active super admins; names, plus `user_id` only in the full payload). The UI MUST show the admins in the card header with the gear-and-wrench icon and the same icon next to an admin's name wherever players are listed.
+- **FR-035**: The session payload MUST expose to everyone `players[].here`, `players[].no_show` and `session.admins` (the owner admin first, then every active admin or super admin who is a participant, then the remaining active super admins; names, plus `user_id` only in the full payload). The UI MUST show the admins in the card header with the gear-and-wrench icon and the same icon next to an admin's name wherever players are listed.
 - **FR-036**: Every request to the Supabase API MUST pass an origin gate (`db_pre_request` function `app_pre_request`): browser requests whose `Origin` header is missing or not in `app_config.allowed_origins` (default `https://shreyassr.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000`) are rejected with HTTP 403 `origin_not_allowed`. Direct SQL (dashboard, CLI, tests) carries no request headers and is not affected. This is a deterrent against other websites using the public key; it is NOT a security boundary, because non-browser clients can send any Origin. Access control remains RLS lockdown plus role checks inside the functions.
 - **FR-037**: Player names shown as selectable or listed items (upcoming players, match team selection, selected participants) MUST be laid out as cards, two per row at every width; long names are truncated with an ellipsis and a tap on a (non-action) card expands it to show the full name. Team-selection cards keep their tap action and show the full name in the Team A / Team B boxes and as a tooltip.
 - **FR-038**: Each deploy MUST force browsers to fetch fresh `style.css` and `app.js` (version query string on the asset links), so a phone never combines new HTML with a cached old stylesheet.
 - **FR-039**: The Users list on `admin.html` MUST have a search box matching display name, username and role (case-insensitive, partial), with the header showing "n of total" while filtering; empty message lines (errors, confirmations) MUST take no space when blank.
-- **FR-040**: A game has `ends_at` (default `starts_at + 2h`; allowed `starts_at + 15 min` to `starts_at + 3h30`). The creator sets it when creating the game; the owner or super admin may change it in Edit game while the game has not ended (a super admin may correct it later), recorded in game history. `expires_at` is always `ends_at + 30 min`.
-- **FR-041**: Matches, counters, match status changes and attendance edits are accepted until `expires_at`. During the 30 minutes after `ends_at` ("grace") the game is shown as ended with the time entries close.
-- **FR-042**: At `ends_at` (or when the game is closed earlier) all players are automatically checked out: `players[].here` is false, open attendance batches count only up to the end, and Check in, Check out and No-show are rejected with `game_ended`. Open batches are written with their end time when the game is closed or reopened and are computed as ended otherwise. No-Show (automatic) applies from `ends_at`.
+- **FR-040**: A session has `ends_at` (default `starts_at + 2h`; allowed `starts_at + 15 min` to `starts_at + 3h30`). The creator sets it when creating the session; the owner or super admin may change it in Edit session while the session has not ended (a super admin may correct it later), recorded in session history. `expires_at` is always `ends_at + 30 min`.
+- **FR-041**: Matches, counters, match status changes and attendance edits are accepted until `expires_at`. During the 30 minutes after `ends_at` ("grace") the session is shown as ended with the time entries close.
+- **FR-042**: At `ends_at` (or when the session is closed earlier) all players are automatically checked out: `players[].here` is false, open attendance batches count only up to the end, and Check in, Check out and No-show are rejected with `session_ended`. Open batches are written with their end time when the session is closed or reopened and are computed as ended otherwise. No-Show (automatic) applies from `ends_at`.
 - **FR-043**: After `ends_at` the match form lists players who attended (`players[].attended`: at least one batch), not only those currently here; No-Shows are excluded. A light note says matches can be added until the window closes.
-- **FR-044**: The game header MUST show the end time; the badge counts down to the end, then shows "Ended · entries close in N m" during grace.
-- **FR-045**: Data fix (migration 20): the existing game "PlayZone Sahakarnagar - Saturday 6-8pm" gets `ends_at` = 2026-12-19 20:00 IST and every one of its attendance batches ends at that time. For any other game that already ended, open batches are closed at its end.
-- **FR-046**: In the player picker, a search result for someone who is already selected for the game MUST still be shown, marked "Already added" and not selectable; "Add as new user" is offered only when nothing matches at all. Pressing Enter adds the first player who can still be added.
-- **FR-047**: Every game still open 30 minutes after its entry window closed (`now() >= expires_at + 30 minutes`; for a normal game that is one hour after its end time) MUST be closed automatically by a scheduled job (`pg_cron`, every 5 minutes, function `app_auto_close_games`): `status='closed'`, `closed_at = ends_at + 1 hour`, open attendance batches end at `ends_at`, the version is bumped and a `game_closed` history entry is written by the actor "System" with `after.auto = true`. The job is idempotent, never touches closed games, and a closed game can still be reopened by a super admin. So an open game is at most about 65 minutes past its end.
+- **FR-044**: The session header MUST show the end time; the badge counts down to the end, then shows "Ended · entries close in N m" during grace.
+- **FR-045**: Data fix (migration 20): the existing session "PlayZone Sahakarnagar - Saturday 6-8pm" gets `ends_at` = 2026-12-19 20:00 IST and every one of its attendance batches ends at that time. For any other session that already ended, open batches are closed at its end.
+- **FR-046**: In the player picker, a search result for someone who is already selected for the session MUST still be shown, marked "Already added" and not selectable; "Add as new user" is offered only when nothing matches at all. Pressing Enter adds the first player who can still be added.
+- **FR-047**: Every session still open 30 minutes after its entry window closed (`now() >= expires_at + 30 minutes`; for a normal session that is one hour after its end time) MUST be closed automatically by a scheduled job (`pg_cron`, every 5 minutes, function `app_auto_close_sessions`): `status='closed'`, `closed_at = ends_at + 1 hour`, open attendance batches end at `ends_at`, the version is bumped and a `session_closed` history entry is written by the actor "System" with `after.auto = true`. The job is idempotent, never touches closed sessions, and a closed session can still be reopened by a super admin. So an open session is at most about 65 minutes past its end.
 - **FR-048**: A match is shown as two stacked rows, each `names | score`, separated by a vertical rule. For a completed match the winner is the top row in bolder white text and the loser is the bottom row in lighter grey text, independent of which side was Team A or B. A live match keeps its entry order and emphasises the side that is ahead. Player names inside a side are always sorted alphabetically (A & B, never B & A) everywhere names are displayed.
 - **FR-049**: Edit and Delete on a match are icon buttons (pencil, trash) on the right of the row, with tooltips and accessible labels; Delete asks for a second tap ("Confirm"). Visible text for screen readers keeps the score (for example "21 – 15").
-- **FR-050**: `create_game` accepts a start time in the past only for users with `backdate_games` (super admin; grantable to `admin` by inserting a `role_permissions` row). The start may be at most `app_config.backdate_max_days` (default 365) days back; the end follows the usual limits (15 min to 3h30 after the start). A game whose end is already in the past is **back-dated**: `games.backdated = true`, `expires_at = now() + app_config.backdate_entry_hours` (default 24 h) so matches can be entered, and it is closed automatically 30 minutes after that window.
-- **FR-051**: Back-dated games are excluded from `get_live_games` and from `get_game` for visitors (they are not live), appear in `my_games`, never produce automatic No-Show marks, and the match form lists every participant. Attendance times can still be entered with Edit times.
-- **FR-055**: When a back-dated game is created, every participant gets one attendance batch from the game's start to its end (auto check-in and check-out), so fair share and attendance work without manual entry. Admins can still correct it with Edit times, and No-Show marks. The match form still lists everyone.
-- **FR-056**: Permission `voice_matches` (super admin: all; admin: own, participant; players: none; grantable with one `role_permissions` row). Only users who also hold the add-matches rights for that game see the microphone.
+- **FR-050**: `create_session` accepts a start time in the past only for users with `backdate_sessions` (super admin; grantable to `admin` by inserting a `role_permissions` row). The start may be at most `app_config.backdate_max_days` (default 365) days back; the end follows the usual limits (15 min to 3h30 after the start). A session whose end is already in the past is **back-dated**: `sessions.backdated = true`, `expires_at = now() + app_config.backdate_entry_hours` (default 24 h) so matches can be entered, and it is closed automatically 30 minutes after that window.
+- **FR-051**: Back-dated sessions are excluded from `get_live_sessions` and from `get_session` for visitors (they are not live), appear in `my_sessions`, never produce automatic No-Show marks, and the match form lists every participant. Attendance times can still be entered with Edit times.
+- **FR-055**: When a back-dated session is created, every participant gets one attendance batch from the session's start to its end (auto check-in and check-out), so fair share and attendance work without manual entry. Admins can still correct it with Edit times, and No-Show marks. The match form still lists everyone.
+- **FR-056**: Permission `voice_matches` (super admin: all; admin: own, participant; players: none; grantable with one `role_permissions` row). Only users who also hold the add-matches rights for that session see the microphone.
 - **FR-057**: The Add match form (not Edit match) has a microphone icon button next to Clear and Repeat last. Tap to record, tap again to stop. Recording stops automatically after `VOICE_MAX_SECONDS` (constant in `assets/app.js`, 10) and shows the seconds left.
-- **FR-058**: The browser converts the recording to 16 kHz mono 16-bit WAV and POSTs `{token, game_id, audio}` (base64) to the Supabase Edge Function `voice-match`. The Gemini API key exists only as the Supabase secret `GEMINI_API_KEY`; it is never in the repository or the page.
-- **FR-059**: The function (1) allows only origins in its allowlist (CORS), (2) validates the audio (WAV, 0.5 to 30 s, not silent), (3) calls `voice_begin` which checks the session, the permission, the game state (same rules as adding a match: open, started, inside the entry window; super admin bypasses the window) and the per-user daily limit (`app_config.voice_daily_limits`, default 30 for everyone including new users, 100 for the super admin role), then returns the game's participants, (4) calls the Decisions API (`gemini-decision-2`) with seven questions (`is_result`, `a1`, `a2`, `b1`, `b2`, `score_a`, `score_b`) over the audio and the participant list, with its own timeout (8 s).
-- **FR-060**: Success returns `{ok:true, team_a, team_b, score_a, score_b, uncertain[]}`. Every failure returns `{ok:false, code, message}` with an HTTP status. Codes: `bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `unauthenticated`, `forbidden`, `not_found`, `game_closed`, `not_started`, `window_expired`, `rate_limited`, `not_a_result`, `no_players`, `ambiguous`, `timeout`, `busy`, `blocked`, `upstream`, `misconfigured`, `origin`. The page also has client-only codes `mic_denied`, `mic_missing`, `unsupported`, `network`, `client_timeout`.
+- **FR-058**: The browser converts the recording to 16 kHz mono 16-bit WAV and POSTs `{token, session_id, audio}` (base64) to the Supabase Edge Function `voice-match`. The Gemini API key exists only as the Supabase secret `GEMINI_API_KEY`; it is never in the repository or the page.
+- **FR-059**: The function (1) allows only origins in its allowlist (CORS), (2) validates the audio (WAV, 0.5 to 30 s, not silent), (3) calls `voice_begin` which checks the session, the permission, the session state (same rules as adding a match: open, started, inside the entry window; super admin bypasses the window) and the per-user daily limit (`app_config.voice_daily_limits`, default 30 for everyone including new users, 100 for the super admin role), then returns the session's participants, (4) calls the Decisions API (`gemini-decision-2`) with seven questions (`is_result`, `a1`, `a2`, `b1`, `b2`, `score_a`, `score_b`) over the audio and the participant list, with its own timeout (8 s).
+- **FR-060**: Success returns `{ok:true, team_a, team_b, score_a, score_b, uncertain[]}`. Every failure returns `{ok:false, code, message}` with an HTTP status. Codes: `bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `unauthenticated`, `forbidden`, `not_found`, `session_closed`, `not_started`, `window_expired`, `rate_limited`, `not_a_result`, `no_players`, `ambiguous`, `timeout`, `busy`, `blocked`, `upstream`, `misconfigured`, `origin`. The page also has client-only codes `mic_denied`, `mic_missing`, `unsupported`, `network`, `client_timeout`.
 - **FR-061**: The page cancels the request after `VOICE_TIMEOUT_MS` (constant in `assets/app.js`, 10000), covering upload, checks and the model call.
 - **FR-062**: From stopping the recording until the answer, the form shows a processing animation and its buttons are inactive. On success it sets Team A, Team B, both scores and the state Completed. Players named but not currently pickable (not checked in) are shown selected, as with Repeat. Nothing is saved automatically.
 - **FR-063**: `uncertain` lists parts whose model confidence is below 0.6. The form is still filled and a warning says what to check. A result that does not look like a match result (`is_result` below 0.5), the same player twice, or an empty team is an error, not a fill.
 - **FR-064**: On any error the existing form values are left as they were, and the message appears in the form's error line.
 - **FR-065**: Audio is processed in memory and not stored. The function logs only the outcome code and token count, never audio or names. Only input tokens are billed.
-- **FR-066**: Every voice attempt made by a signed-in user for a game is recorded in `voice_log`: user, game, time, outcome (`ok` or the error code, for example `no_speech`, `not_a_result`, `timeout`, `rate_limited`) and input tokens (null when the model was not reached). Only the Edge Function can write it (service role). The log holds no audio, transcript or player names, and no cost: Google's response carries token counts only (verified: `usage.total_input_tokens` and a text/audio split, no price), and prices change, so cost is worked out from tokens when needed. Deleting a user or a game keeps the row with that reference emptied. Logging never delays or breaks the voice response.
+- **FR-066**: Every voice attempt made by a signed-in user for a session is recorded in `voice_log`: user, session, time, outcome (`ok` or the error code, for example `no_speech`, `not_a_result`, `timeout`, `rate_limited`) and input tokens (null when the model was not reached). Only the Edge Function can write it (service role). The log holds no audio, transcript or player names, and no cost: Google's response carries token counts only (verified: `usage.total_input_tokens` and a text/audio split, no price), and prices change, so cost is worked out from tokens when needed. Deleting a user or a session keeps the row with that reference emptied. Logging never delays or breaks the voice response.
 - **FR-067**: The daily voice limit is `app_config.voice_daily_limits`, a JSON map of role to limit with a `default` entry: `{"default": 30, "super_admin": 100}`. A role without an entry (including roles added later) gets `default`, so every new user starts at 30. Changing a number is one SQL update; no code change.
 - **FR-068**: When a voice call finishes the form shows the outcome and, whenever the model was reached, what it used: the input token count and an approximate cost at `VOICE_INR_PER_M_TOKENS` (constant in `assets/app.js`, 9.5 rupees per million input tokens), with 4 decimals, for example "2,370 tokens · ≈ ₹0.0225". It appears in the same line of the form where errors appear (above the Cancel / Add buttons), wraps on narrow screens, and is scrolled into view. The Edge Function returns `tokens` on success and on errors that happened after the model was called (`not_a_result`, `no_players`, `ambiguous`, `upstream` with a result).
 - **FR-052**: Every match row has a repeat button (curved-arrow icon) for users who can add matches. It opens Add match with the same Team A / Team B selected, empty scores, and those players selectable even if not currently checked in.
-- **FR-053**: The Add match form has a "Repeat last" button that selects the teams of the game's most recent match (any state); it is disabled when the game has no matches. It does not pre-fill automatically.
-- **FR-054**: `rename_game(p_token, p_game_id, p_title)` changes only the title, needs `edit_games` on the game, does not require `expected_version`, and is versioned (`game_updated`, before/after title). Non-super users can rename only while the game is open and inside its entry window; a super admin may rename at any time, including closed and past games. The card shows a pencil next to the title for exactly those users; renaming is also still possible inside Edit game.
+- **FR-053**: The Add match form has a "Repeat last" button that selects the teams of the session's most recent match (any state); it is disabled when the session has no matches. It does not pre-fill automatically.
+- **FR-054**: `rename_session(p_token, p_session_id, p_title)` changes only the title, needs `edit_sessions` on the session, does not require `expected_version`, and is versioned (`session_updated`, before/after title). Non-super users can rename only while the session is open and inside its entry window; a super admin may rename at any time, including closed and past sessions. The card shows a pencil next to the title for exactly those users; renaming is also still possible inside Edit session.
 - **FR-026**: When a picker search has no results and the user holds `add_users`, the picker MUST offer "Add “<query>” as a new user" with a full form (username, display name, passcode, role), prefilled from the query; on success the new user is selected.
 
 ### Key Entities
-See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessions`, `login_attempts`, `games`, `game_players`, `matches`, `match_players`, `game_history`.
+See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login_sessions`, `login_attempts`, `sessions`, `session_players`, `matches`, `match_players`, `session_history`.
 
 ## Success Criteria
 - **SC-001**: An anonymous visitor sees a new match within 90 seconds (poll interval 60 s).
@@ -285,8 +303,8 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - **SC-005**: Two concurrent edits from the same version result in one success and one `version_conflict`.
 
 ## Assumptions
-- Super admin can edit games after the 4-hour window; nobody else can. (Confirmed 2026-12-19.)
-- Players can add and edit matches in their games but cannot delete matches or games. (Confirmed 2026-12-19; "create" is read as adding matches, since players don't create games.)
+- Super admin can edit sessions after the 4-hour window; nobody else can. (Confirmed 2026-12-19.)
+- Players can add and edit matches in their sessions but cannot delete matches or sessions. (Confirmed 2026-12-19; "create" is read as adding matches, since players don't create sessions.)
 - Roles and permissions are seeded by SQL; there is no UI to edit the matrix.
 - Anyone who is a user can be added as a participant; there are no guests.
 
@@ -294,6 +312,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `sessi
 - None.
 
 ## Change Log
+- 2026-12-23: Game renamed to session everywhere (FR-069); redesign roadmap recorded. Older entries below keep the wording of their time.
 - 2026-12-22: Voice privacy alternatives recorded in research D11 (not adopted).
 - 2026-12-22: Per-role daily voice limits (30 default, 100 super admin) and token / approximate cost display after a voice call (FR-067, FR-068).
 - 2026-12-22: `voice_log` records each voice attempt with user, game, outcome and input tokens (FR-066).

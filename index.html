@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612222254">
+<link rel="stylesheet" href="assets/style.css?v=202612231217">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612222254"></script>
+<script src="assets/app.js?v=202612231217"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -48,7 +48,7 @@ const fmtT = t => new Date(t).toLocaleTimeString([], {hour: '2-digit', minute: '
 const mins = t => Math.max(0, Math.round((new Date(t) - Date.now()) / 60000));
 const pad2 = n => String(n).padStart(2, '0');
 const localInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-const gameById = id => [...live, ...mineList].find(p => p.game.id === id);
+const sessionById = id => [...live, ...mineList].find(p => p.session.id === id);
 const hasIds = p => p.players.length > 0 && 'user_id' in p.players[0];
 const pkey = x => x.user_id || x.name;
 const GEAR = '<svg class="gear" viewBox="0 0 64 64" width="16" height="16" role="img" aria-label="Admin"><title>Admin</title><g fill="#8fd3b6" stroke="#3f3d6e" stroke-width="3" stroke-linejoin="round">' +
@@ -56,33 +56,33 @@ const GEAR = '<svg class="gear" viewBox="0 0 64 64" width="16" height="16" role=
   '<circle cx="32" cy="32" r="20"/></g><circle cx="32" cy="32" r="12" fill="#f1f3f8" stroke="#3f3d6e" stroke-width="3"/><g transform="rotate(-45 32 32)" fill="#777a9c"><rect x="29" y="31" width="6" height="14" rx="3"/><circle cx="32" cy="29" r="7"/><rect x="29.5" y="20" width="5" height="8" fill="#f1f3f8"/></g></svg>';
 const adminKeys = g => new Set((g.admins || []).map(a => a.user_id || a.name));
 const mark = (x, g) => adminKeys(g).has(pkey(x)) ? GEAR : '';
-const adminsHtml = g => (g.admins && g.admins.length) ? `<div class="admins mute small">${g.admins.length > 1 ? 'Admins' : 'Admin'}: ${g.admins.map(a => `<span class="adm-i" title="${a.owner ? 'Game owner' : 'Admin'}">${GEAR}${esc(a.name)}</span>`).join('')}</div>` : '';
+const adminsHtml = g => (g.admins && g.admins.length) ? `<div class="admins mute small">${g.admins.length > 1 ? 'Admins' : 'Admin'}: ${g.admins.map(a => `<span class="adm-i" title="${a.owner ? 'Session owner' : 'Admin'}">${GEAR}${esc(a.name)}</span>`).join('')}</div>` : '';
 const dur = t => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const hm = sec => { const m = Math.round((sec || 0) / 60); return `${Math.floor(m / 60)}:${pad2(m % 60)}`; };
-const isAdminOf = p => !!me && hasIds(p) && (me.role === 'super_admin' || p.game.created_by === me.id);
+const isAdminOf = p => !!me && hasIds(p) && (me.role === 'super_admin' || p.session.created_by === me.id);
 const canComplete = m => Math.max(m.score_a, m.score_b) >= 21 && Math.abs(m.score_a - m.score_b) >= 2;
 const isMe = x => !!me && (x.user_id ? x.user_id === me.id : x.name === me.display_name);
 
 // ---------- data ----------
 async function refresh({mine = false} = {}) {
   let pub;
-  try { pub = await rpc('get_live_games', {p_token: token()}, {auth: false}); }
+  try { pub = await rpc('get_live_sessions', {p_token: token()}, {auth: false}); }
   catch (e) {
     if (e.code !== 'unauthenticated') throw e;
     me = null;
-    pub = await rpc('get_live_games', {p_token: null}, {auth: false});
+    pub = await rpc('get_live_sessions', {p_token: null}, {auth: false});
   }
   let changed = false;
   const nl = JSON.stringify(pub);
   if (nl !== sigLive) { sigLive = nl; live = pub; changed = true; }
   if (mine && me) {
-    const m = await rpc('my_games');
+    const m = await rpc('my_sessions');
     const nm = JSON.stringify(m);
     if (nm !== sigMine) { sigMine = nm; mineList = m; changed = true; }
   }
   if (!me) { mineList = []; sigMine = ''; att = {}; }
   if (me) {
-    const cur = [...live, ...mineList].filter(p => p.game.is_live && isAdminOf(p)).map(p => p.game.id);
+    const cur = [...live, ...mineList].filter(p => p.session.is_live && isAdminOf(p)).map(p => p.session.id);
     const ids = [...new Set(cur)];
     await Promise.all(ids.map(loadAtt));
     Object.keys(att).forEach(k => { if (!ids.includes(k) && !(ui[k] && ui[k].exp)) delete att[k]; });
@@ -93,7 +93,7 @@ async function refresh({mine = false} = {}) {
   return changed;
 }
 async function loadAtt(id) {
-  try { att[id] = await rpc('get_attendance', {p_game_id: id}); }
+  try { att[id] = await rpc('get_attendance', {p_session_id: id}); }
   catch (e) { delete att[id]; if (e.code === 'unauthenticated') me = null; }
 }
 async function loadPlayers() {
@@ -110,14 +110,14 @@ const footer = (cancel, primary) => `<div class="form-actions">${cancel || ''}${
 function poolFor(id) {
   const base = [...players];
   if (id !== '__new') {
-    const p = gameById(id);
+    const p = sessionById(id);
     if (p) p.players.forEach(x => { if (x.user_id && !base.some(b => b.id === x.user_id)) base.push({id: x.user_id, display_name: x.name, username: ''}); });
   }
   return base;
 }
 function lockedIds(id) {
   const out = new Set();
-  const p = id === '__new' ? null : gameById(id);
+  const p = id === '__new' ? null : sessionById(id);
   if (p) p.matches.forEach(m => [...m.team_a, ...m.team_b].forEach(x => { if (x.user_id) out.add(x.user_id); }));
   return out;
 }
@@ -133,7 +133,7 @@ function resultsHtml(id) {
   if (!s.q.trim()) return '<div class="pad mute small">Type a name or username to find players.</div>';
   const r = searchMatches(id);
   return r.length ? r.map(x => x.added
-      ? `<div class="res added" aria-disabled="true" title="Already added to this game"><span class="rn">${esc(x.display_name)}</span><span class="ru">@${esc(x.username)}</span><span class="rc">✓ Already added</span></div>`
+      ? `<div class="res added" aria-disabled="true" title="Already added to this session"><span class="rn">${esc(x.display_name)}</span><span class="ru">@${esc(x.username)}</span><span class="rc">✓ Already added</span></div>`
       : `<button class="res" type="button" data-act="padd" data-g="${id}" data-u="${x.id}"><span class="rn">${esc(x.display_name)}</span><span class="ru">@${esc(x.username)}</span></button>`).join('')
     : `<div class="pad mute small">No players found.</div>${can(me, 'add_users') ? `<button class="res add-new" type="button" data-act="nuopen" data-g="${id}"><span class="rn">Add “${esc(s.q.trim())}” as a new user</span><span class="ru">+</span></button>` : ''}`;
 }
@@ -188,14 +188,14 @@ function filterOptions(p) {
   return {players: [...pl.values()].sort(sort), pairs: [...pr.values()].sort(sort)};
 }
 function filterListHtml(id) {
-  const p = gameById(id), s = G(id), o = filterOptions(p), q = s.fq.trim().toLowerCase();
+  const p = sessionById(id), s = G(id), o = filterOptions(p), q = s.fq.trim().toLowerCase();
   const list = (s.fp === 'p' ? o.players : o.pairs).filter(e => !q || e.label.toLowerCase().includes(q));
   if (!list.length) return `<div class="pad mute small">${s.fp === 'p' ? 'No players found.' : 'No pairs yet. A pair appears once two players have been on the same team.'}</div>`;
   return list.map(e => `<button class="res ${s.f && s.f.k === s.fp && s.f.key === e.key ? 'cur' : ''}" type="button" data-act="fsel" data-g="${id}" data-key="${esc(e.key)}" data-label="${esc(e.label)}">
     <span><span class="rn">${esc(e.label)}</span>${e.me ? ' <span class="you">You</span>' : ''}</span><span class="rc">${e.n} match${e.n === 1 ? '' : 'es'}</span></button>`).join('');
 }
 function filterDrawer(p, s) {
-  const id = p.game.id;
+  const id = p.session.id;
   return `<div class="drawer"><div class="seg"><button type="button" class="${s.fp === 'p' ? 'on' : ''}" data-act="fpane" data-g="${id}" data-pane="p">Player</button><button type="button" class="${s.fp === 'pair' ? 'on' : ''}" data-act="fpane" data-g="${id}" data-pane="pair">Pair</button></div>
     <input type="text" style="margin-top:8px" data-in="fq" data-g="${id}" placeholder="${s.fp === 'p' ? 'Search players' : 'Search pairs'}" autocomplete="off" value="${esc(s.fq)}">
     <div class="results scroll tiny" data-fres="${id}">${filterListHtml(id)}</div></div>`;
@@ -205,17 +205,17 @@ function filterDrawer(p, s) {
 const AVATAR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>';
 function renderNav() {
   const t = [['live', 'Live']];
-  if (me) { t.push(['mine', 'My games']); if (can(me, 'add_games')) t.push(['new', 'New game']); }
+  if (me) { t.push(['mine', 'My sessions']); if (can(me, 'add_sessions')) t.push(['new', 'New session']); }
   $('nav').innerHTML = `<div class="tabs">${t.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
     <button class="avatar ${tab === 'account' ? 'on' : ''}" data-tab="account" title="${me ? esc(me.display_name) : 'Log in'}" aria-label="${me ? 'Account: ' + esc(me.display_name) : 'Log in'}">${AVATAR}</button>`;
 }
 
 function standingsSection(rows, a, p) {
   const flags = new Map(p ? p.players.map(x => [pkey(x), x]) : []);
-  const g = p ? p.game : {};
+  const g = p ? p.session : {};
   const am = new Map(a ? a.players.map(x => [x.user_id, x]) : []);
   const adm = !!a;
-  const extraHead = adm ? '<th class="adm" title="Time present">Time</th><th class="adm" title="Fair share = completed matches × time present ÷ game time">Fair</th><th class="adm" title="Played minus fair share">±</th>' : '';
+  const extraHead = adm ? '<th class="adm" title="Time present">Time</th><th class="adm" title="Fair share = completed matches × time present ÷ session time">Fair</th><th class="adm" title="Played minus fair share">±</th>' : '';
   const extra = r => {
     if (!adm) return '';
     const x = r.user_id ? am.get(r.user_id) : null;
@@ -226,7 +226,7 @@ function standingsSection(rows, a, p) {
   const table = rows.length ? `<div class="scroll short"><table><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>Win%</th><th>+/−</th>${extraHead}</tr>
     ${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${mark(r, g)}${esc(r.name)}${isMe(r) ? ' <span class="you">You</span>' : ''}${(flags.get(pkey(r)) || {}).no_show ? ' <span class="st ns">No-show</span>' : ''}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td>
     <td>${r.played ? Math.round(100 * r.won / r.played) + '%' : '–'}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td>${extra(r)}</tr>`).join('')}</table></div>
-    ${adm ? '<p class="hint small">Admin only. Time = time present. Fair = completed matches × time present ÷ game time. ± = played − fair (blue: fewer than fair, orange: more).</p>' : ''}` : '<div class="pad mute">No players.</div>';
+    ${adm ? '<p class="hint small">Admin only. Time = time present. Fair = completed matches × time present ÷ session time. ± = played − fair (blue: fewer than fair, orange: more).</p>' : ''}` : '<div class="pad mute">No players.</div>';
   return section('Standings', {count: rows.length ? rows.length : '', body: `<div class="sec-body flush">${table}</div>`});
 }
 
@@ -327,7 +327,7 @@ function matchRow(m, canEdit, canDel, id, canHist, canScore, canRepeat) {
 }
 
 function matchesSection(p, s, canEditM, canDelM, canHist, canScore, canRepeat) {
-  const g = p.game, f = s.f;
+  const g = p.session, f = s.f;
   const rank = {live: 0, scheduled: 1, completed: 2};
   const all = [...p.matches].reverse().sort((x, y) => (rank[x.status || 'completed'] - rank[y.status || 'completed'])), list = all.filter(m => matchFilter(m, f));
   const extra = `<button class="ghost ${f || s.fo ? 'act' : ''}" data-act="fopen" data-g="${g.id}">Filter${f ? ' · 1' : ''}</button>`;
@@ -345,14 +345,14 @@ function msgLine(s) {
   return `<p class="err form-err" role="alert" style="margin:12px 0 0"></p>`;
 }
 function matchForm(p, s) {
-  const g = p.game;
+  const g = p.session;
   const last = p.matches.length ? p.matches[p.matches.length - 1] : null;
   const keep = new Set(s.keep || []);
   const ended = g.status === 'closed' || Date.now() >= new Date(g.ends_at);
   const pickable = x => g.backdated ? true : ended ? (x.attended && !x.no_show) : x.here;
   const parts = p.players.filter(x => x.user_id && (pickable(x) || keep.has(x.user_id)));
   const notAll = p.players.some(x => x.user_id && !pickable(x));
-  const note = g.backdated ? 'Past game: every participant is listed.' : ended ? `The game has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
+  const note = g.backdated ? 'Past session: every participant is listed.' : ended ? `The session has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
     : !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
   const A = parts.filter(x => s.sel[x.user_id] === 'A'), B = parts.filter(x => s.sel[x.user_id] === 'B');
   const seg = ['scheduled', 'live', 'completed'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${g.id}" data-s="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
@@ -382,18 +382,18 @@ function matchForm(p, s) {
 }
 
 function editPanel(p, s) {
-  const g = p.game;
+  const g = p.session;
   const super_ = !!me && me.role === 'super_admin', ended = Date.now() >= new Date(g.ends_at);
   const st = new Date(g.starts_at);
-  const endField = ended && !super_ ? `<div class="field"><label class="lbl">Ended at</label><p class="mute" style="margin:0">${fmt(g.ends_at)}. The end time can't be changed after the game has ended.</p></div>`
+  const endField = ended && !super_ ? `<div class="field"><label class="lbl">Ended at</label><p class="mute" style="margin:0">${fmt(g.ends_at)}. The end time can't be changed after the session has ended.</p></div>`
     : `<div class="field"><label class="lbl">Ends at</label><input type="datetime-local" data-in="end" data-g="${g.id}" min="${localInput(super_ ? new Date(st.getTime() + 15 * 60000) : new Date(Math.max(Date.now(), st.getTime() + 15 * 60000)))}" max="${localInput(new Date(st.getTime() + 210 * 60000))}" value="${esc(s.end)}"><p class="hint" style="margin:6px 0 0">Matches can be added until 30 minutes after this time. Everyone is checked out automatically at the end.</p></div>`;
   const body = `<div class="field"><label class="lbl">Title</label><input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="${g.id}" value="${esc(s.title)}"></div>
     ${endField}
     <div class="field">${pickerHtml(g.id)}</div>
     <p class="hint">Players who already have matches (🔒) can't be removed.</p>
     <p class="err form-err" role="alert" style="margin:8px 0 0">${esc(s.err)}</p>
-    ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savegame" data-g="${g.id}">Save</button>`)}`;
-  return section('Edit game', {body: `<div class="sec-body">${body}</div>`});
+    ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savesession" data-g="${g.id}">Save</button>`)}`;
+  return section('Edit session', {body: `<div class="sec-body">${body}</div>`});
 }
 
 function attEditor(id, e) {
@@ -406,7 +406,7 @@ function attEditor(id, e) {
     ${footer(`<button class="sec" type="button" data-act="attcancel" data-g="${id}">Cancel</button>`, `<button class="pri" type="button" data-act="attsave" data-g="${id}">Save times</button>`)}</div>`;
 }
 function attendanceSection(p, s, a, canEdit) {
-  const g = p.game;
+  const g = p.session;
   const canAct = canEdit && !a.ended;
   const here = a.players.filter(x => x.checked_in).length;
   const extra = `${canAct && a.players.some(x => !x.checked_in) ? `<button class="ghost act" type="button" data-act="ciall" data-g="${g.id}">Check in all</button>` : ''}<button class="ghost" type="button" data-act="attopen" data-g="${g.id}">${s.attOpen ? 'Hide' : 'Show'}</button>`;
@@ -418,21 +418,21 @@ function attendanceSection(p, s, a, canEdit) {
     const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''}</div></div><div class="btns">${btn}${ns}${edit}</div></div>`;
     return row + (s.attEdit && s.attEdit.uid === x.user_id ? attEditor(g.id, s.attEdit) : '');
   }).join('');
-  return section('Attendance', {count: `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush"><div class="scroll tall">${rows}</div><p class="hint small">Admin only. ${a.ended ? 'The game has ended: everyone was checked out automatically at the end time.' : 'Check in starts a timer at the current time; Check out stops it. Everyone is checked out automatically when the game ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
+  return section('Attendance', {count: `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush"><div class="scroll tall">${rows}</div><p class="hint small">Admin only. ${a.ended ? 'The session has ended: everyone was checked out automatically at the end time.' : 'Check in starts a timer at the current time; Check out stops it. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
 }
 
 function histText(h) {
   const c = h.changes || {};
   const pl = () => [c.added && c.added.length ? 'Added ' + c.added.join(', ') : '', c.removed && c.removed.length ? 'Removed ' + c.removed.join(', ') : ''].filter(Boolean).join('. ');
   switch (h.action) {
-    case 'game_created': return `Created “${c.after && c.after.title}” with ${((c.after && c.after.players) || []).join(', ')}`;
-    case 'game_updated': { const parts = []; if (c.before && c.before.title !== undefined) parts.push('Renamed game'); if (c.before && c.before.ends_at !== undefined) parts.push('Changed end time'); return parts.length ? parts.join(' and ') : pl(); }
+    case 'session_created': return `Created “${c.after && c.after.title}” with ${((c.after && c.after.players) || []).join(', ')}`;
+    case 'session_updated': { const parts = []; if (c.before && c.before.title !== undefined) parts.push('Renamed session'); if (c.before && c.before.ends_at !== undefined) parts.push('Changed end time'); return parts.length ? parts.join(' and ') : pl(); }
     case 'player_added': case 'player_removed': return pl();
     case 'match_added': return 'Added match';
     case 'match_edited': return 'Edited match';
     case 'match_deleted': return 'Deleted match';
-    case 'game_closed': return c.after && c.after.auto ? 'Closed automatically, 1 hour after the end' : 'Closed the game';
-    case 'game_reopened': return 'Reopened the game';
+    case 'session_closed': return c.after && c.after.auto ? 'Closed automatically, 1 hour after the end' : 'Closed the session';
+    case 'session_reopened': return 'Reopened the session';
     default: return h.action;
   }
 }
@@ -441,7 +441,7 @@ function histDiff(h) {
   if (h.action === 'match_added' && c.after) return `<ins>${esc(mstr(c.after))}</ins>`;
   if (h.action === 'match_deleted' && c.before) return `<del>${esc(mstr(c.before))}</del>`;
   if (h.action === 'match_edited' && c.before && c.after) return `<del>${esc(mstr(c.before))}</del> → <ins>${esc(mstr(c.after))}</ins>`;
-  if (h.action === 'game_updated' && c.before) {
+  if (h.action === 'session_updated' && c.before) {
     const lines = [];
     if (c.before.title !== undefined) lines.push(`<del>${esc(c.before.title)}</del> → <ins>${esc(c.after.title)}</ins>`);
     if (c.before.ends_at !== undefined) lines.push(`Ends <del>${fmt(c.before.ends_at)}</del> → <ins>${fmt(c.after.ends_at)}</ins>`);
@@ -452,7 +452,7 @@ function histDiff(h) {
 const histMatch = h => { const c = h.changes || {}; return c.after && c.after.team_a ? c.after : (c.before && c.before.team_a ? c.before : null); };
 
 function historyPanel(p, s) {
-  const g = p.game;
+  const g = p.session;
   let list = s.hist;
   if (list && s.mfilter) list = list.filter(h => { const m = histMatch(h); return m && m.id === s.mfilter; });
   else if (list && s.f) list = list.filter(h => { const m = histMatch(h); return m && matchFilter(m, s.f); });
@@ -464,18 +464,18 @@ function historyPanel(p, s) {
   let ver = '';
   if (s.ver) {
     const v = s.ver;
-    ver = `<div style="padding:12px;border-top:1px solid var(--bd)">${section(`Game as of v${v.version} · ${fmt(v.at)}`, {extra: `<button class="ghost" data-act="hclose" data-g="${g.id}">Close</button>`,
+    ver = `<div style="padding:12px;border-top:1px solid var(--bd)">${section(`Session as of v${v.version} · ${fmt(v.at)}`, {extra: `<button class="ghost" data-act="hclose" data-g="${g.id}">Close</button>`,
       body: `<div class="sec-body flush"><div class="scroll short"><table><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>+/−</th></tr>${v.standings.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table></div>
       <div class="scroll short">${v.matches.length ? [...v.matches].reverse().map(m => matchRow(m, false, false, g.id, false)).join('') : '<div class="pad mute">No matches yet.</div>'}</div></div>`})}</div>`;
   }
   const note = s.mfilter ? 'This match' : s.f ? `${s.f.k === 'p' ? 'Player' : 'Pair'}: ${esc(s.f.label)}` : '';
-  const extra = s.mfilter ? `<button class="ghost" data-act="hall" data-g="${g.id}">Show whole game</button>` : '';
+  const extra = s.mfilter ? `<button class="ghost" data-act="hall" data-g="${g.id}">Show whole session</button>` : '';
   return section('History', {count: list ? list.length : '', extra,
     body: `${note ? `<div class="af"><span>Filtered · <b>${note}</b></span></div>` : ''}<div class="sec-body flush"><div class="scroll">${rows}</div>${ver}</div>`});
 }
 
 function card(p, where) {
-  const g = p.game, s = G(g.id), full = hasIds(p);
+  const g = p.session, s = G(g.id), full = hasIds(p);
   const isSuper = !!me && me.role === 'super_admin';
   const isOwner = !!me && full && g.created_by === me.id;
   const isPart = !!me && full && p.players.some(x => x.user_id === me.id);
@@ -490,30 +490,30 @@ function card(p, where) {
   const adminOf = isAdminOf(p);
   const canRename = !!me && full && (isSuper || (isOwner && g.status === 'open' && (g.is_live || upcoming)));
   const exp = s.exp !== undefined ? s.exp : where === 'live';
-  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past game · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
+  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past session · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
     `<span class="badge off">${g.status === 'closed' ? 'Closed' : 'Ended'}</span>`;
   const sub = [`${upcoming ? 'starts ' : ''}${fmt(g.starts_at)} – ${fmtT(g.ends_at)}`, `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
-  let h = `<div class="card" data-card="${g.id}"><div class="game-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(g.title)}</span>${canRename ? `<button class="ibtn sm" type="button" title="Rename game" aria-label="Rename game" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
-  if (s.rn && canRename) h += section('Rename game', {body: `<div class="sec-body"><label class="lbl">Game title</label><input type="text" maxlength="60" data-in="rtitle" data-g="${g.id}" value="${esc(s.rtitle)}" autocomplete="off">
+  let h = `<div class="card" data-card="${g.id}"><div class="session-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(g.title)}</span>${canRename ? `<button class="ibtn sm" type="button" title="Rename session" aria-label="Rename session" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
+  if (s.rn && canRename) h += section('Rename session', {body: `<div class="sec-body"><label class="lbl">Session title</label><input type="text" maxlength="60" data-in="rtitle" data-g="${g.id}" value="${esc(s.rtitle)}" autocomplete="off">
     <p class="err form-err" role="alert" style="margin:8px 0 0">${esc(s.rerr)}</p>
     ${footer(`<button class="sec" type="button" data-act="rn_cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="rn_save" data-g="${g.id}">Save</button>`)}</div>`});
   if (exp) {
     const acts = [];
     if (canAdd && s.mode !== 'match') acts.push(`<button class="pri" data-act="add" data-g="${g.id}">Add match</button>`);
-    if (canManage && g.status === 'open' && s.mode !== 'edit') acts.push(`<button class="sec" data-act="edit" data-g="${g.id}">Edit game</button>`);
+    if (canManage && g.status === 'open' && s.mode !== 'edit') acts.push(`<button class="sec" data-act="edit" data-g="${g.id}">Edit session</button>`);
     if (canHist) acts.push(`<button class="sec" data-act="hist" data-g="${g.id}">${s.mode === 'history' && !s.mfilter ? 'Hide history' : 'History'}</button>`);
     const danger = [];
-    if (canManage && g.status === 'open') danger.push(`<button class="ghost danger" data-act="close" data-g="${g.id}">${armed === 'close:' + g.id ? 'Tap to confirm' : (upcoming ? 'Cancel game' : 'Close game')}</button>`);
+    if (canManage && g.status === 'open') danger.push(`<button class="ghost danger" data-act="close" data-g="${g.id}">${armed === 'close:' + g.id ? 'Tap to confirm' : (upcoming ? 'Cancel session' : 'Close session')}</button>`);
     if (isSuper && (g.status === 'closed' || (!g.is_live && !upcoming))) danger.push(`<button class="ghost" data-act="reopen" data-g="${g.id}">${armed === 'reopen:' + g.id ? 'Tap to confirm' : 'Reopen'}</button>`);
-    if (isSuper) danger.push(`<button class="ghost danger" data-act="delgame" data-g="${g.id}">${armed === 'delgame:' + g.id ? 'Tap to confirm delete' : 'Delete game'}</button>`);
+    if (isSuper) danger.push(`<button class="ghost danger" data-act="delsession" data-g="${g.id}">${armed === 'delsession:' + g.id ? 'Tap to confirm delete' : 'Delete session'}</button>`);
     if (acts.length || danger.length) h += `<div class="actions">${acts.join('')}${danger.length ? `<span class="push"></span>${danger.join('')}` : ''}</div>`;
     if (s.mode === 'match') h += matchForm(p, s);
     if (s.mode === 'edit') h += editPanel(p, s);
     if (s.mode === 'history') h += historyPanel(p, s);
     if (upcoming) {
       h += section('Players', {count: p.players.length, body: `<div class="sec-body"><div class="pgrid">${p.players.map(x => `<div class="pcard" title="${esc(x.name)}">${mark(x, g)}<span class="pt"><span class="rn">${esc(x.name)}</span></span>${isMe(x) ? '<span class="you">You</span>' : ''}</div>`).join('')}</div>
-        <p class="hint">Matches can be added once the game starts (in ${startsIn(g.starts_at)}).</p></div>`});
+        <p class="hint">Matches can be added once the session starts (in ${startsIn(g.starts_at)}).</p></div>`});
     } else {
       if (adminOf && att[g.id]) h += attendanceSection(p, s, att[g.id], g.is_live || isSuper);
       h += standingsSection(p.standings, adminOf ? att[g.id] : null, p);
@@ -525,39 +525,39 @@ function card(p, where) {
 }
 
 function renderLive() {
-  const now = live.filter(p => p.game.is_live && !p.game.backdated);
-  const soon = live.filter(p => p.game.is_upcoming).sort((a, b) => new Date(a.game.starts_at) - new Date(b.game.starts_at));
-  if (!now.length && !soon.length) return '<div class="empty"><b>No live games right now</b>Games appear here while they run and for 30 minutes after they end.</div>';
+  const now = live.filter(p => p.session.is_live && !p.session.backdated);
+  const soon = live.filter(p => p.session.is_upcoming).sort((a, b) => new Date(a.session.starts_at) - new Date(b.session.starts_at));
+  if (!now.length && !soon.length) return '<div class="empty"><b>No live sessions right now</b>Sessions appear here while they run and for 30 minutes after they end.</div>';
   return (now.length ? now.map(p => card(p, 'live')).join('') : '<div class="empty"><b>Nothing live right now</b></div>') +
     (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p, 'live')).join('')}` : '');
 }
 function renderMine() {
-  const done = mineList.filter(p => !(p.game.is_live && !p.game.backdated) && !p.game.is_upcoming);
+  const done = mineList.filter(p => !(p.session.is_live && !p.session.backdated) && !p.session.is_upcoming);
   return done.length ? done.map(p => card(p, 'mine')).join('') :
-    '<div class="empty"><b>No finished games yet</b>Games you played in show up here once they end.</div>';
+    '<div class="empty"><b>No finished sessions yet</b>Sessions you played in show up here once they end.</div>';
 }
 function renderNew() {
   const s = G('__new');
   if (s.title === '') s.title = 'Badminton ' + new Date().toLocaleDateString([], {month: 'short', day: 'numeric'});
-  const canLater = can(me, 'schedule_games'), canPast = can(me, 'backdate_games');
+  const canLater = can(me, 'schedule_sessions'), canPast = can(me, 'backdate_sessions');
   const mode = s.past ? 'past' : s.sched ? 'later' : 'now';
   const seg = (canLater || canPast) ? `<div class="field"><label class="lbl">When</label><div class="seg" data-wseg>
       <button type="button" class="${mode === 'now' ? 'on' : ''}" data-act="wmode" data-w="now">Start now</button>
       ${canLater ? `<button type="button" class="${mode === 'later' ? 'on' : ''}" data-act="wmode" data-w="later">Schedule</button>` : ''}
-      ${canPast ? `<button type="button" class="${mode === 'past' ? 'on' : ''}" data-act="wmode" data-w="past">Past game</button>` : ''}</div>
+      ${canPast ? `<button type="button" class="${mode === 'past' ? 'on' : ''}" data-act="wmode" data-w="past">Past session</button>` : ''}</div>
     ${mode !== 'now' ? `<label class="lbl" style="margin-top:12px">Starts at</label><input type="datetime-local" data-in="start" min="${mode === 'past' ? localInput(new Date(Date.now() - 365 * 864e5)) : localInput(new Date())}" max="${mode === 'past' ? localInput(new Date()) : localInput(new Date(Date.now() + 7 * 864e5))}" value="${esc(s.start)}">` : ''}</div>` : '';
   const base = mode !== 'now' && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
   if (!s.end) s.end = localInput(new Date(base.getTime() + 120 * 60000));
-  const hint = mode === 'past' ? 'A past game is filled in afterwards: it stays open for entries for 24 hours after you create it, everyone who played is listed, and attendance times can be entered with Edit times. It does not show on the Live tab.'
-    : `${mode === 'later' ? 'The game starts at the start time. ' : 'The game starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.`;
+  const hint = mode === 'past' ? 'A past session is filled in afterwards: it stays open for entries for 24 hours after you create it, everyone who played is listed, and attendance times can be entered with Edit times. It does not show on the Live tab.'
+    : `${mode === 'later' ? 'The session starts at the start time. ' : 'The session starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.`;
   const details = `<div class="field"><label class="lbl">Title</label><input type="text" maxlength="60" placeholder="Title" data-in="title" data-g="__new" value="${esc(s.title)}"></div>${seg}
     <div class="field"><label class="lbl">Ends at</label><input type="datetime-local" data-in="end" data-g="__new" min="${localInput(new Date(base.getTime() + 15 * 60000))}" max="${localInput(new Date(base.getTime() + 210 * 60000))}" value="${esc(s.end)}"></div>
     <p class="hint">${hint}</p>`;
-  return `<div class="card"><h2>New game</h2>
+  return `<div class="card"><h2>New session</h2>
     ${section('Details', {body: `<div class="sec-body">${details}</div>`})}
     ${section('Players', {body: `<div class="sec-body">${pickerHtml('__new')}</div>`})}
     <p class="err">${esc(s.err)}</p>
-    ${footer('', `<button class="pri" type="button" data-act="create">${mode === 'later' ? 'Schedule game' : mode === 'past' ? 'Add past game' : 'Start game'}</button>`)}</div>`;
+    ${footer('', `<button class="pri" type="button" data-act="create">${mode === 'later' ? 'Schedule session' : mode === 'past' ? 'Add past session' : 'Start session'}</button>`)}</div>`;
 }
 function passcodeForm() {
   const pw = G('__pw');
@@ -606,7 +606,7 @@ function renderAccount() {
       <input type="password" id="lp" placeholder="Passcode" autocomplete="current-password" required></div>`})}
     <p class="err">${esc(loginErr)}</p>
     ${footer('', '<button class="pri" type="submit">Log in</button>')}</form>
-    <p class="mute small" style="margin:12px 0 0">Accounts are created by the admin. Watching live games doesn't need one.</p></div>`;
+    <p class="mute small" style="margin:12px 0 0">Accounts are created by the admin. Watching live sessions doesn't need one.</p></div>`;
 }
 
 function render() {
@@ -660,13 +660,13 @@ async function run(id, fn) {
   catch (e) {
     s.err = e.message;
     if (e.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = e.message; }
-    else if (['version_conflict', 'window_expired', 'game_closed', 'not_started'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
+    else if (['version_conflict', 'window_expired', 'session_closed', 'not_started'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
   }
   busy = false;
   render();
   if (s.err) scrollErr(id);
 }
-const ver = id => gameById(id).game.version;
+const ver = id => sessionById(id).session.version;
 async function startVoice(id) {
   const s = G(id); s.err = ''; s.vnote = null; s.vuse = '';
   if (!voiceSupported()) { s.err = VOICE_ERRORS.unsupported; render(); return; }
@@ -689,7 +689,7 @@ async function finishVoice(id) {
     if (vs !== me_) return;
     vs = null; s.err = msg || VOICE_ERRORS[code] || VOICE_ERRORS.upstream; s.vnote = null; s.vuse = voiceUse(tokens);
     if (code === 'unauthenticated') { setToken(null); me = null; tab = 'account'; loginErr = VOICE_ERRORS.unauthenticated; }
-    else if (['game_closed', 'window_expired', 'forbidden', 'not_found', 'not_started'].includes(code)) { try { await refresh({mine: true}); } catch (x) {} }
+    else if (['session_closed', 'window_expired', 'forbidden', 'not_found', 'not_started'].includes(code)) { try { await refresh({mine: true}); } catch (x) {} }
     render(); scrollErr(id);
   };
   let audio;
@@ -699,7 +699,7 @@ async function finishVoice(id) {
   const tm = setTimeout(() => { timedOut = true; ctl.abort(); }, VOICE_TIMEOUT_MS);
   let res, json = null;
   try {
-    res = await fetch(VOICE_URL, {method: 'POST', headers: {'content-type': 'application/json', apikey: SUPABASE_KEY}, body: JSON.stringify({token: token(), game_id: id, audio}), signal: ctl.signal});
+    res = await fetch(VOICE_URL, {method: 'POST', headers: {'content-type': 'application/json', apikey: SUPABASE_KEY}, body: JSON.stringify({token: token(), session_id: id, audio}), signal: ctl.signal});
     try { json = await res.json(); } catch (e) { json = null; }
   } catch (e) {
     clearTimeout(tm);
@@ -724,11 +724,11 @@ async function saveRename(id) {
   const s = G(id);
   if (!s.rtitle.trim() || s.rtitle.trim().length > 60) { s.rerr = INPUT_FIELDS.title; focusR = id; render(); return; }
   busy = true;
-  try { await rpc('rename_game', {p_game_id: id, p_title: s.rtitle}); s.rn = false; s.rerr = ''; await refresh({mine: true}); }
+  try { await rpc('rename_session', {p_session_id: id, p_title: s.rtitle}); s.rn = false; s.rerr = ''; await refresh({mine: true}); }
   catch (e) {
     s.rerr = e.message;
     if (e.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = e.message; }
-    else if (['game_closed', 'window_expired', 'forbidden'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
+    else if (['session_closed', 'window_expired', 'forbidden'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
   }
   busy = false;
   render();
@@ -822,9 +822,9 @@ $('view').addEventListener('click', async e => {
   if (armed && armed !== key) armed = '';
   const confirm2 = () => { if (armed === key) { armed = ''; return true; } armed = key; render(); return false; };
   const s = id ? G(id) : null;
-  const p = id && id !== '__new' ? gameById(id) : null;
+  const p = id && id !== '__new' ? sessionById(id) : null;
 
-  if (act === 'rn_open') { Object.assign(s, {rn: true, rtitle: p.game.title, rerr: ''}); focusR = id; render(); return; }
+  if (act === 'rn_open') { Object.assign(s, {rn: true, rtitle: p.session.title, rerr: ''}); focusR = id; render(); return; }
   if (act === 'rn_cancel') { s.rn = false; s.rerr = ''; render(); return; }
   if (act === 'rn_save') { await saveRename(id); return; }
   if (act === 'wmode') {
@@ -877,7 +877,7 @@ $('view').addEventListener('click', async e => {
     if (bad) { s.err = INPUT_FIELDS.scores; render(); scrollErr(id); return; }
     await run(id, async () => {
       if (s.editMatch) await rpc('edit_match', {p_match_id: s.editMatch, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
-      else await rpc('add_match', {p_game_id: id, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
+      else await rpc('add_match', {p_session_id: id, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
       Object.assign(s, {mode: null, editMatch: null, sel: {}, sa: '', sb: '', auto: false});
     });
     return;
@@ -908,8 +908,8 @@ $('view').addEventListener('click', async e => {
 
   if (act === 'edit') {
     await loadPlayers();
-    s.mode = 'edit'; s.title = p.game.title; s.pick = {}; s.q = ''; s.err = '';
-    s.end = s.endOrig = localInput(new Date(p.game.ends_at));
+    s.mode = 'edit'; s.title = p.session.title; s.pick = {}; s.q = ''; s.err = '';
+    s.end = s.endOrig = localInput(new Date(p.session.ends_at));
     p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
     render(); return;
   }
@@ -937,39 +937,39 @@ $('view').addEventListener('click', async e => {
     }
     render(); return;
   }
-  if (act === 'savegame') {
+  if (act === 'savesession') {
     await run(id, async () => {
       let v = ver(id);
       const ids = Object.keys(s.pick).filter(k => s.pick[k]);
       const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
       const endChanged = s.end && s.end !== s.endOrig;
-      if (s.title.trim() !== p.game.title || endChanged) {
-        const a2 = {p_game_id: id, p_title: s.title, p_expected_version: v};
+      if (s.title.trim() !== p.session.title || endChanged) {
+        const a2 = {p_session_id: id, p_title: s.title, p_expected_version: v};
         if (endChanged) {
           const d = new Date(s.end);
           if (isNaN(d)) throw new AppError('invalid_input', 'ends_at');
           a2.p_ends_at = d.toISOString();
         }
-        const r = await rpc('update_game', a2); v = r.game.version;
+        const r = await rpc('update_session', a2); v = r.session.version;
       }
-      if ([...ids].sort().join() !== cur) await rpc('set_game_players', {p_game_id: id, p_player_ids: ids, p_expected_version: v});
+      if ([...ids].sort().join() !== cur) await rpc('set_session_players', {p_session_id: id, p_player_ids: ids, p_expected_version: v});
       s.mode = null;
     });
     return;
   }
-  if (act === 'close') { if (!confirm2()) return; await run(id, () => rpc('close_game', {p_game_id: id, p_expected_version: ver(id)})); return; }
-  if (act === 'reopen') { if (!confirm2()) return; await run(id, () => rpc('reopen_game', {p_game_id: id, p_expected_version: ver(id)})); return; }
-  if (act === 'delgame') { if (!confirm2()) return; await run(id, () => rpc('delete_game', {p_game_id: id})); return; }
+  if (act === 'close') { if (!confirm2()) return; await run(id, () => rpc('close_session', {p_session_id: id, p_expected_version: ver(id)})); return; }
+  if (act === 'reopen') { if (!confirm2()) return; await run(id, () => rpc('reopen_session', {p_session_id: id, p_expected_version: ver(id)})); return; }
+  if (act === 'delsession') { if (!confirm2()) return; await run(id, () => rpc('delete_session', {p_session_id: id})); return; }
 
   if (act === 'attopen') { s.attOpen = !s.attOpen; render(); return; }
   if (act === 'nsh' || act === 'nsu') {
-    try { att[id] = await rpc('mark_no_show', {p_game_id: id, p_user_ids: [u], p_value: act === 'nsh'}); s.err = ''; await refresh({mine: true}); }
+    try { att[id] = await rpc('mark_no_show', {p_session_id: id, p_user_ids: [u], p_value: act === 'nsh'}); s.err = ''; await refresh({mine: true}); }
     catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
     render(); return;
   }
   if (act === 'cin' || act === 'cout' || act === 'ciall') {
     const ids = act === 'ciall' ? att[id].players.filter(x => !x.checked_in && x.user_id).map(x => x.user_id) : [u];
-    try { att[id] = await rpc(act === 'cout' ? 'check_out' : 'check_in', {p_game_id: id, p_user_ids: ids}); s.err = ''; await refresh({mine: true}); }
+    try { att[id] = await rpc(act === 'cout' ? 'check_out' : 'check_in', {p_session_id: id, p_user_ids: ids}); s.err = ''; await refresh({mine: true}); }
     catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
     render(); return;
   }
@@ -991,7 +991,7 @@ $('view').addEventListener('click', async e => {
         return {start: st.toISOString(), end: en ? en.toISOString() : null};
       });
     } catch (x) { e2.err = INPUT_FIELDS.batches; render(); return; }
-    try { att[id] = await rpc('save_presence', {p_game_id: id, p_user_id: e2.uid, p_batches: batches}); s.attEdit = null; }
+    try { att[id] = await rpc('save_presence', {p_session_id: id, p_user_id: e2.uid, p_batches: batches}); s.attEdit = null; }
     catch (x) { e2.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
     render(); return;
   }
@@ -1004,16 +1004,16 @@ $('view').addEventListener('click', async e => {
   if (act === 'hist') {
     if (s.mode === 'history' && !s.mfilter) { s.mode = null; render(); return; }
     Object.assign(s, {mode: 'history', hist: null, ver: null, mfilter: null, err: ''}); render();
-    try { s.hist = await rpc('get_game_history', {p_game_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
+    try { s.hist = await rpc('get_session_history', {p_session_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
     render(); return;
   }
   if (act === 'mhist' || act === 'hall') {
     Object.assign(s, {mode: 'history', hist: null, ver: null, mfilter: act === 'mhist' ? m : null, err: ''}); render();
-    try { s.hist = await rpc('get_game_history', {p_game_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
+    try { s.hist = await rpc('get_session_history', {p_session_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
     render(); return;
   }
   if (act === 'hview') {
-    try { s.ver = await rpc('get_game_version', {p_game_id: id, p_version: +b.dataset.v}); s.err = ''; } catch (x) { s.err = x.message; }
+    try { s.ver = await rpc('get_session_version', {p_session_id: id, p_version: +b.dataset.v}); s.err = ''; } catch (x) { s.err = x.message; }
     render(); return;
   }
   if (act === 'hclose') { s.ver = null; render(); return; }
@@ -1038,10 +1038,10 @@ $('view').addEventListener('click', async e => {
     args.p_ends_at = endD.toISOString();
     n.err = ''; busy = true;
     try {
-      const made = await rpc('create_game', args);
-      const wasPast = !!made.game.backdated;
+      const made = await rpc('create_session', args);
+      const wasPast = !!made.session.backdated;
       Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
-      if (wasPast) { G(made.game.id).exp = true; tab = 'mine'; } else tab = 'live';
+      if (wasPast) { G(made.session.id).exp = true; tab = 'mine'; } else tab = 'live';
       await refresh({mine: true});
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
     busy = false; render(); return;

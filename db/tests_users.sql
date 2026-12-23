@@ -77,19 +77,19 @@ begin
   assert jsonb_array_length(public.list_users(t_sa)) = (select count(*) from public.users), 'super admin lists all users';
   assert jsonb_array_length(public.list_roles(t_sa)) = 3, 'super admin lists roles';
 
-  -- update / deactivate revokes sessions
+  -- update / deactivate revokes logins
   u := public.update_user(t_sa, pl, 'Player Renamed', 'player', false);
   assert u->>'display_name' = 'Player Renamed' and not (u->>'active')::boolean, 'updated';
-  select count(*) into n from public.sessions where user_id = pl;
-  assert n = 0, 'deactivation revokes sessions';
+  select count(*) into n from public.login_sessions where user_id = pl;
+  assert n = 0, 'deactivation revokes logins';
   assert public.login('t_player', '573820')->>'error' = 'invalid_credentials', 'deactivated cannot log in';
   perform public.update_user(t_sa, pl, 'Player Renamed', 'player', true);
 
-  -- reset passcode revokes sessions and works
+  -- reset passcode revokes logins and works
   t_pl := public.login('t_player', '573820')->>'token';
   perform public.reset_passcode(t_sa, pl, '619204');
-  select count(*) into n from public.sessions where user_id = pl;
-  assert n = 0, 'reset revokes sessions';
+  select count(*) into n from public.login_sessions where user_id = pl;
+  assert n = 0, 'reset revokes logins';
   assert (public.login('t_player', '619204')->>'ok')::boolean, 'new passcode works';
   assert public.login('t_player', '573820')->>'error' is not null, 'old passcode fails';
 
