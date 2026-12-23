@@ -3,7 +3,7 @@ $('nav').addEventListener('click', async e => {
   tab = b.dataset.tab; armed = '';
   render();
   try {
-    if (tab === 'mine') await refresh({mine: true});
+    if (tab === 'mine' || tab === 'stats') await refresh({mine: true});
     if (tab === 'live') await refresh();
     if (tab === 'new') await loadPlayers();
   } catch (x) {}
@@ -91,6 +91,13 @@ $('view').addEventListener('click', async e => {
     else if (w2 === 'past') { const d = new Date(Date.now() - 3 * 36e5); d.setMinutes(0, 0, 0); n.start = localInput(d); }
     else n.start = '';
     if (!n.endTouched) n.end = '';
+    render(); return;
+  }
+  if (act === 'sfmt') { statsFmt = b.dataset.f; render(); return; }
+  if (act === 'smore') { statsMore[b.dataset.t] = !statsMore[b.dataset.t]; render(); return; }
+  if (act === 'ssort') {
+    const sort = statsSort[b.dataset.t], col = b.dataset.c;
+    Object.assign(sort, sort.col === col ? {dir: -sort.dir} : {col, dir: -1});
     render(); return;
   }
   if (act === 'logout') { voiceReset(); delete ui['__pw']; att = {}; sigAtt = ''; await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
@@ -354,7 +361,7 @@ function canRerender() {
 async function poll() {
   if (document.hidden || busy) return;
   try {
-    const changed = await refresh({mine: tab === 'mine'});
+    const changed = await refresh({mine: tab === 'mine' || tab === 'stats'});
     if (changed && canRerender()) render(); else setStatus();
   } catch (e) { setStatus('Offline – retrying…'); }
 }

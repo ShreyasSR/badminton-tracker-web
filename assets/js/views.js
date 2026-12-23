@@ -4,6 +4,7 @@ function renderNav() {
   const t = [['live', 'Live']];
   if (me) { t.push(['mine', 'My sessions']); if (can(me, 'add_sessions')) t.push(['new', 'New session']); }
   $('nav').innerHTML = `<div class="tabs">${t.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${esc(l)}</button>`).join('')}</div>
+    ${me ? `<button class="navico ${tab === 'stats' ? 'on' : ''}" data-tab="stats" title="Your stats" aria-label="Your stats">${ICON_STATS}</button>` : ''}
     <button class="avatar ${tab === 'account' ? 'on' : ''}" data-tab="account" title="${me ? esc(me.display_name) : 'Log in'}" aria-label="${me ? 'Account: ' + esc(me.display_name) : 'Log in'}">${AVATAR}</button>`;
 }
 
@@ -197,11 +198,12 @@ function card(p, where) {
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
     '';
   const sub = [`${upcoming ? 'starts ' : ''}${fmt(g.starts_at)} – ${fmtT(g.ends_at)}`, `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
-  let h = `<div class="card" data-card="${g.id}"><div class="session-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(g.title)}</span>${canRename ? `<button class="ibtn sm" type="button" title="Rename session" aria-label="Rename session" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
+  let h = `<div class="card" data-card="${g.id}"><div class="session-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(g.title)}</span>${canRename ? `<button class="ibtn sm" type="button" title="Rename session" aria-label="Rename session" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3><div class="mute">${sub}</div>${upcoming ? '' : cardResult(p)}</div>${badge}</div>`;
   if (s.rn && canRename) h += section('Rename session', {body: `<div class="sec-body"><label class="lbl">Session title</label><input type="text" maxlength="60" data-in="rtitle" data-g="${g.id}" value="${esc(s.rtitle)}" autocomplete="off">
     <p class="err form-err" role="alert" style="margin:8px 0 0">${esc(s.rerr)}</p>
     ${footer(`<button class="sec" type="button" data-act="rn_cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="rn_save" data-g="${g.id}">Save</button>`)}</div>`});
   if (exp) {
+    h += adminsHtml(g);
     const acts = [];
     if (canAdd && s.mode !== 'match') acts.push(`<button class="pri" data-act="add" data-g="${g.id}">${!g.backdated && (g.status === 'closed' || Date.now() >= new Date(g.ends_at)) ? 'Add missed match' : 'Add match'}</button>`);
     if (canManage && g.status === 'open' && s.mode !== 'edit') acts.push(`<button class="sec" data-act="edit" data-g="${g.id}">Edit session</button>`);
@@ -218,10 +220,13 @@ function card(p, where) {
       h += section('Players', {count: p.players.length, body: `<div class="sec-body"><div class="pgrid">${p.players.map(x => `<div class="pcard" title="${esc(x.name)}">${mark(x, g)}<span class="pt"><span class="rn">${esc(x.name)}</span></span>${isMe(x) ? '<span class="you">You</span>' : ''}</div>`).join('')}</div>
         <p class="hint">Matches can be added once the session starts (in ${startsIn(g.starts_at)}).</p></div>`});
     } else {
-      if (adminOf && att[g.id]) h += attendanceSection(p, s, att[g.id], g.is_live || isSuper);
-      h += standingsSection(p.standings, p);
+      const attendance = adminOf && att[g.id] ? attendanceSection(p, s, att[g.id], g.is_live || isSuper) : '';
+      const checkingIn = !sessionEnded(g) && !p.matches.length;
+      if (checkingIn) h += attendance;
       h += savedStrip(p, s);
+      h += standingsSection(p.standings, p);
       h += matchesSection(p, s, canEditM, canDelM, canHist, canScore, canAdd);
+      if (!checkingIn) h += attendance;
     }
   }
   h += `<p class="err">${s.mode === 'match' || s.mode === 'edit' ? '' : esc(s.err)}</p></div>`;
@@ -316,7 +321,7 @@ function renderAccount() {
 function render() {
   renderNav();
   setTimeout(() => document.body.classList.toggle('sheet-open', !!document.querySelector('.sheet')), 0);
-  $('view').innerHTML = tab === 'live' ? renderLive() : tab === 'mine' ? renderMine() : tab === 'new' ? renderNew() : renderAccount();
+  $('view').innerHTML = tab === 'live' ? renderLive() : tab === 'mine' ? renderMine() : tab === 'new' ? renderNew() : tab === 'stats' && me ? renderStats() : tab === 'stats' ? renderLive() : renderAccount();
   if (tab === 'account' && !me) bindLogin();
   if (tab === 'account' && me) bindPasscode();
   if (focusR) {
@@ -339,7 +344,7 @@ $('status').addEventListener('click', async e => {
   if (!e.target.closest('#rf') || busy) return;
   setStatus('Refreshing…');
   try {
-    const changed = await refresh({mine: !!me && (tab === 'mine' || tab === 'live')});
+    const changed = await refresh({mine: !!me && (tab === 'mine' || tab === 'live' || tab === 'stats')});
     if (changed && canRerender()) render(); else setStatus();
   } catch (x) { setStatus('Offline – retrying…'); }
 });

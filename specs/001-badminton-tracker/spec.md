@@ -228,6 +228,11 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-087**: With more than four listed players the form offers "Pre-select my last match" (off by default, per device): it selects the teams of the signed-in user's most recent match in the session, on ticking and on opening a new match. It is disabled, with the reason, if there is no such match or one of its players is not listed.
 - **FR-085**: Live and Schedule are offered only while the session is running and the match is not completed. For ended, closed and back-dated sessions, and when editing a completed match, the result is Completed; "Start" is hidden on scheduled matches of an ended session.
 - **FR-086**: Voice sends the teams already selected. If the speaker says only scores, those teams are kept and the first score goes to Team A, the second to Team B. Named players still take precedence. With no teams selected and no names, the answer is `no_players` and says to pick teams or say names.
+- **FR-088**: A session card (not upcoming) shows its result without opening it: the top player, or two tied players written "A, B (tied)" (never "A & B", which reads as a team), or "N players tied", with wins out of matches played ("7 wins of 9"), the signed-in player's own line ("You 6–1 · +29 pts", draws shown when any; no partner) if they played, and player initials. The admins line moves inside the opened card.
+- **FR-089**: An opened session lists standings, matches, then attendance. Attendance stays on top only while the session is running and has no matches yet (for check-in).
+- **FR-090**: A separate "Your stats" screen, opened by a graph icon beside the account button, shows the signed-in player only, from `my_stats` (all completed matches, no other user can be asked for): played, won, lost, drawn, win rate, point difference, last 10 results, current and best winning streak, partners and opponents with records. "Best partner" and "Toughest opponent" need at least 3 matches together; otherwise they are not named.
+- **FR-091**: Your stats has top filters All, 1v1, 2v1 (either side had two) and 2v2; every figure and table on the screen follows the filter.
+- **FR-092**: Partner and opponent tables hold at most 10 rows with 5 shown; "Show N more" expands the table in place and "Show less" folds it. No list on a page traps the swipe: page content has no boxes that block scroll chaining (the full-screen match sheet does, so the page behind stays still). The P, W and Win% headings sort; a new column starts descending and tapping it again flips it. The default is P descending. Ties: more played, then more won, then name. For each filter and table `my_stats` sends the union of the top 10 of all six orderings, each player once; the page sorts that set.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -330,6 +335,11 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-23: Card result drops the partner, labels net points, and shows the winner's wins out of matches played (FR-088).
+- 2026-12-23: Stats tables use Show more instead of scrolling inside the page; scroll chaining restored (FR-092).
+- 2026-12-23: Stats filters by format and sortable top-10 tables (FR-091, FR-092).
+- 2026-12-23: Your stats moved to its own screen with a graph icon (FR-090); partners and opponents are always shown there.
+- 2026-12-23: Roadmap phase 3: results on cards, own stats, session page order (FR-088 to FR-090).
 - 2026-12-23: Selected players move into the team boxes; "Pre-select my last match" for more than four players (FR-084, FR-087).
 - 2026-12-23: Match entry feedback: no preselection by default, names shown once, Completed only for finished play, scores-only voice (FR-083 to FR-086).
 - 2026-12-23: Roadmap phase 2: script split and faster match entry (FR-076 to FR-082).

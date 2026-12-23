@@ -547,6 +547,91 @@ begin
   g := public.set_match_status(t_a, mid, 'completed', (g->'session'->>'version')::int);
   assert (select (e->>'drawn')::int = 2 from jsonb_array_elements(g->'standings') e where e->>'name' = 'P3'), 'a level live match can be completed as a draw';
 
+  -- my_stats: own record only ----------------------------------------------------------------
+  delete from public.sessions;
+  g := public.create_session(t_a, 'Stats', array[p1,p3,p4,p5]::uuid[]);
+  gid := (g->'session'->>'id')::uuid;
+  g := public.add_match(t_a, gid, array[p1,p3]::uuid[], array[p4,p5]::uuid[], 21, 10, (g->'session'->>'version')::int, 'completed');
+  g := public.add_match(t_a, gid, array[p4,p5]::uuid[], array[p1,p3]::uuid[], 12, 21, (g->'session'->>'version')::int, 'completed');
+  g := public.add_match(t_a, gid, array[p1,p4]::uuid[], array[p3,p5]::uuid[], 15, 21, (g->'session'->>'version')::int, 'completed');
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p3]::uuid[], 9, 9, (g->'session'->>'version')::int, 'completed');
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p3]::uuid[], 0, 0, (g->'session'->>'version')::int, 'scheduled');
+  update public.matches set created_at = now() - interval '4 minutes' where session_id = gid and score_a = 21;
+  update public.matches set created_at = now() - interval '3 minutes' where session_id = gid and score_a = 12;
+  update public.matches set created_at = now() - interval '2 minutes' where session_id = gid and score_a = 15;
+  update public.matches set created_at = now() - interval '1 minute' where session_id = gid and score_a = 9;
+  r := public.my_stats(t_1)->'formats'->'all';
+  assert (r->>'played')::int = 4 and (r->>'won')::int = 2 and (r->>'lost')::int = 1 and (r->>'drawn')::int = 1, 'totals count completed matches only: ' || r::text;
+  assert (r->>'points_for')::int = 66 and (r->>'points_against')::int = 52 and (r->>'sessions')::int = 1, 'points and sessions: ' || r::text;
+  assert r->'form' = '["D","L","W","W"]'::jsonb, 'form is newest first: ' || (r->'form')::text;
+  assert r->'streak' = '{"result":"D","count":1}'::jsonb and (r->>'best_win_streak')::int = 2, 'streaks: ' || r::text;
+  assert (select (e->>'played')::int = 2 and (e->>'won')::int = 2 from jsonb_array_elements(r->'partners') e where e->>'name' = 'P3'), 'partner record';
+  assert (select (e->>'played')::int = 2 and (e->>'won')::int = 0 and (e->>'drawn')::int = 1 from jsonb_array_elements(r->'opponents') e where e->>'name' = 'P3'), 'opponent record';
+  assert (public.my_stats(t_b)->'formats'->'all'->>'played')::int = 0 and public.my_stats(t_b)->'formats'->'all'->'form' = '[]'::jsonb, 'no matches: zeros';
+  assert pg_temp.fails(format('select public.my_stats(%L)', 'bogus-bogus-bogus-bogus'), 'unauthenticated'), 'needs a session';
+
+  g := public.add_match(t_a, gid, array[p1,p3]::uuid[], array[p4]::uuid[], 21, 5, (public.get_session(gid, t_a)->'session'->>'version')::int, 'completed');
+  r := public.my_stats(t_1)->'formats';
+  assert (r->'all'->>'played')::int = 5 and (r->'1v1'->>'played')::int = 1 and (r->'2v1'->>'played')::int = 1 and (r->'2v2'->>'played')::int = 3, 'split by format: ' || r::text;
+  assert r->'1v1'->'partners' = '[]'::jsonb and (r->'2v1'->>'won')::int = 1, '1v1 has no partners';
+  assert (public.my_stats(t_b)->'formats'->'2v2'->>'played')::int = 0, 'empty format';
+  -- top 10 of each ordering, each player once
+  insert into public.users (username, display_name, passcode_hash, role)
+  select 'zz_st_' || i, 'Opp ' || lpad(i::text, 2, '0'), 'x', 'player' from generate_series(1, 25) i;
+  insert into public.matches (session_id, score_a, score_b, status, created_by, updated_by)
+  select gid, case when (i + q) % 3 = 0 then 5 else 21 end, case when (i + q) % 3 = 0 then 21 else 5 end, 'completed', u.created_by, u.created_by
+  from generate_series(1, 25) i cross join lateral generate_series(1, 1 + i % 7) q cross join public.sessions u where u.id = gid;
+  insert into public.match_players (match_id, user_id, display_name, team, slot)
+  select x.id, (select id from public.users where display_name = 'P1'), 'P1', 'A', 1 from (select id from public.matches where session_id = gid and not exists (select 1 from public.match_players mp where mp.match_id = matches.id)) x;
+  with blank as (
+    select id, row_number() over (order by id) as rn from public.matches m where session_id = gid and (select count(*) from public.match_players mp where mp.match_id = m.id) = 1
+  ), who as (
+    select u.id, u.display_name, row_number() over (order by i, q) as rn
+    from generate_series(1, 25) i cross join lateral generate_series(1, 1 + i % 7) q join public.users u on u.username = 'zz_st_' || i
+  )
+  insert into public.match_players (match_id, user_id, display_name, team, slot)
+  select blank.id, who.id, who.display_name, 'B', 2 from blank join who using (rn);
+  r := public.my_stats(t_1)->'formats'->'1v1'->'opponents';
+  assert jsonb_array_length(r) between 10 and 26 and jsonb_array_length(r) = (select count(distinct e->>'k') from jsonb_array_elements(r) e), 'deduplicated subset: ' || jsonb_array_length(r);
+  with full_set as (
+    select o.user_id::text as k, max(o.display_name) as name, count(*)::int as played,
+           (count(*) filter (where case when me.team = 'A' then m.score_a > m.score_b else m.score_b > m.score_a end))::int as won
+    from public.match_players me join public.matches m on m.id = me.match_id and m.status = 'completed'
+    join public.match_players o on o.match_id = m.id and o.team <> me.team
+    where me.user_id = (select id from public.users where display_name = 'P1') and (select count(*) from public.match_players z where z.match_id = m.id) = 2
+    group by o.user_id
+  ), tops as (
+    (select k from full_set order by played desc, won desc, lower(name) collate "C", k limit 10)
+    union (select k from full_set order by played, won desc, lower(name) collate "C", k limit 10)
+    union (select k from full_set order by won desc, played desc, lower(name) collate "C", k limit 10)
+    union (select k from full_set order by won, played desc, lower(name) collate "C", k limit 10)
+    union (select k from full_set order by won::float8 / played desc, played desc, won desc, lower(name) collate "C", k limit 10)
+    union (select k from full_set order by won::float8 / played, played desc, won desc, lower(name) collate "C", k limit 10)
+  )
+  select (select count(*) from tops) into n;
+  assert n = jsonb_array_length(r), 'exactly the union of the six top tens: ' || n || ' vs ' || jsonb_array_length(r);
+  -- the best partner survives even when one-off 100% players fill the trimmed rows
+  g := public.create_session(t_a, 'Best', array[p1,p3,p4,p5]::uuid[]);
+  gid := (g->'session'->>'id')::uuid;
+  insert into public.matches (session_id, score_a, score_b, status, created_by, updated_by)
+  select gid, 21, case when i = 1 then 22 else 3 end, 'completed', s.created_by, s.created_by from generate_series(1, 30) i cross join public.sessions s where s.id = gid;
+  with x as (select id, row_number() over (order by id) as rn from public.matches where session_id = gid),
+  lone as (select u.id, u.display_name, row_number() over (order by u.username) + 4 as rn from public.users u where u.username like 'zz_st_%')
+  insert into public.match_players (match_id, user_id, display_name, team, slot)
+  select x.id, p.uid, p.nm, p.team, p.slot from x
+  cross join lateral (
+    select (select id from public.users where display_name = 'P1') as uid, 'P1' as nm, 'A' as team, 1 as slot
+    union all
+    select case when x.rn <= 4 then (select id from public.users where display_name = 'P5') else l.id end, case when x.rn <= 4 then 'P5' else l.display_name end, 'A', 2
+      from (select 1) z left join lone l on l.rn = x.rn) p
+  where p.nm is not null;
+  -- all of P5's matches are wins, whatever order the random ids came out in
+  update public.matches m set score_a = 21, score_b = 3 where m.session_id = gid
+     and exists (select 1 from public.match_players mp where mp.match_id = m.id and mp.display_name = 'P5');
+  r := public.my_stats(t_1)->'formats'->'all';
+  assert r->'best_partner'->>'name' = 'P5' and (r->'best_partner'->>'played')::int >= 3, 'best partner comes from everyone: ' || coalesce(r->>'best_partner', 'null');
+  assert not has_function_privilege('anon', 'public.app_my_stats(uuid, text)', 'execute'), 'helper is not callable';
+
   -- voice_begin ---------------------------------------------------------------------------
   g := public.create_session(t_a, 'Voice session', array[p1,p3,p4]::uuid[]);
   gid := (g->'session'->>'id')::uuid;

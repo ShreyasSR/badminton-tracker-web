@@ -62,6 +62,8 @@ Request (JSON): `{token, session_id, audio, teams?: {a:[user_id], b:[user_id]}}`
 Success `200`: `{ok:true, tokens, team_a:[{user_id,name}], team_b:[...], score_a, score_b, uncertain:["team_a"|"team_b"|"score_a"|"score_b"]}`.
 Failure: `{ok:false, code, message, tokens?}` (`tokens` only when the model was reached) with status 400 (`bad_request`, `bad_audio`, `too_short`, `too_long`, `no_speech`, `blocked`), 401 `unauthenticated`, 403 `forbidden` / `origin`, 404 `not_found`, 409 (`session_closed`, `not_started`, `window_expired`), 422 (`not_a_result`, `no_players`, `ambiguous`), 429 `rate_limited` / `busy`, 500 `misconfigured`, 502 `upstream`, 504 `timeout`.
 
+| `my_stats(p_token)` | own account | `{formats:{all,'1v1','2v1','2v2'}}`, each `{played,won,lost,drawn,points_for,points_against,sessions,form:['W'|'L'|'D'] (newest first, max 10), streak:{result,count}, best_win_streak, partners:[{name,played,won,drawn}], opponents:[...]}` |
+
 ## History
 | function | permission (scope) | returns |
 |---|---|---|

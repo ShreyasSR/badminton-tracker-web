@@ -146,7 +146,13 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T251 Match entry sheet, pairing cards, winner + loser score, save label, rematch / next, add result
 - [x] T252 Browser tests, phone width check, release on user go-ahead
 
+## Phase 26: Roadmap phase 3 (2026-12-23)
+- [x] T260 Migration 32: `my_stats` (+ tests)
+- [x] T261 Card results, avatars, section order, Your stats
+- [x] T262 Browser tests, phone width check, release on user go-ahead
+
 ## Change Log
+- 2026-12-23: Phase 26 released (migrations 32 to 34): card results, own stats screen with format filters and sortable tables.
 - 2026-12-23: Phase 24 released (migrations 30 and 31, function redeployed).
 - 2026-12-23: Phase 23 released (migration 29, df0c565); SQL suites and browser runs pass on the live project.
 - 2026-12-22: Phase 22 done (migration 28, function redeployed): daily voice limit by role (30 default, 100 super admin); tokens and approximate cost (rupees, 4 decimals) shown after a voice call. Checked at phone width.

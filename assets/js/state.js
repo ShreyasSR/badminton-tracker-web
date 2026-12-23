@@ -2,6 +2,7 @@ let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
 let roleNames = ['player'];
 let att = {}, sigAtt = '';
+let myStats = null;
 const REFRESH_MS = 60000;
 let focusR = null;
 let sigLive = '', sigMine = '', busy = false, armed = '', loginErr = '', loginUser = '', lastOk = null, focusQ = null;
@@ -63,8 +64,10 @@ async function refresh({mine = false} = {}) {
     const m = await rpc('my_sessions');
     const nm = JSON.stringify(m);
     if (nm !== sigMine) { sigMine = nm; mineList = m; changed = true; }
+    let t = null; try { t = await rpc('my_stats'); } catch (e) { if (e.code === 'unauthenticated') throw e; }
+    if (JSON.stringify(t) !== JSON.stringify(myStats)) { myStats = t; changed = true; }
   }
-  if (!me) { mineList = []; sigMine = ''; att = {}; }
+  if (!me) { mineList = []; sigMine = ''; att = {}; myStats = null; }
   if (me) {
     const cur = [...live, ...mineList].filter(p => p.session.is_live && isAdminOf(p)).map(p => p.session.id);
     const ids = [...new Set(cur)];
