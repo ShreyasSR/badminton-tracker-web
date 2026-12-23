@@ -367,3 +367,10 @@ h3.ttl .ibtn.sm{display:inline-flex;vertical-align:middle;margin-left:6px}
 
 .vuse{display:block;margin-top:2px;font-size:12px;color:var(--mute);font-weight:400}
 .form-err{overflow-wrap:anywhere}
+
+/* ---------- Standings fit the phone; names wrap ---------- */
+table.stand td.name,table.stand th.name{position:static;max-width:none;white-space:normal;overflow:visible;overflow-wrap:anywhere}
+table.stand th,table.stand td{padding:8px 4px;font-size:13px}
+
+/* Three tabs plus the account button must fit narrow phones */
+@media (max-width:420px){nav{gap:6px}nav .tabs{gap:6px}nav .tabs button{padding:8px 11px;font-size:13px}}

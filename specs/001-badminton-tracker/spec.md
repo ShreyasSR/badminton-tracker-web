@@ -210,6 +210,12 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 | 5 | Courtside live scoring screen |
 | 6 | Visual identity and shareable recap image |
 
+- **FR-070**: A match score is 0 to 30. Any such score is accepted (11 or 15 point matches, one point wins, matches cut short). A completed match may be level (a **draw**: counted as played, no win or loss) but not 0–0. Scores already stored above 30 are left as they are.
+- **FR-071**: The form moves to Completed by itself only when a score has reached 21 with a lead of 2, or has reached 30.
+- **FR-072**: Players with the same wins, matches played and point difference share a rank (1, 1, 3). A draws column appears only when the session has a draw.
+- **FR-073**: Session content has no boxes that scroll inside the page (pickers and search results still may). The standings table fits a 360 px screen; names wrap instead of being cut. For admins, time present, matches played and fair share appear in Attendance.
+- **FR-074**: No badge on closed or ended sessions; no "updated" line unless a refresh fails or is running. For an ended session the button reads "Add missed match" and the form is titled "Add a missed match" and Attendance counts "N attended".
+- **FR-075**: The match state control reads Schedule / Live / Completed, and the button reads "Schedule match" when Schedule is selected.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -253,7 +259,7 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-029**: Presence MUST be stored as batches (`session_presence`: player, start, optional end). Only users with `manage_presence` (owning admin, super admin) MAY check players in/out (server time) or set, add and remove batch times. Players have no check-in. Presence changes are audited with `created_by`/`updated_by`/`updated_at` and do NOT bump `sessions.version`.
 - **FR-030**: `get_attendance` (manage_presence only) MUST return per player: time present, actual completed matches played, fair share and difference. `elapsed` = `starts_at` to `min(now, closed_at or expires_at)`; present time is clipped to that range (an open batch runs to the end of the range); `fair share = completed matches in the session × present ÷ elapsed`; `diff = played − fair share`. The standings table shows these columns to such users only.
 - **FR-031**: A match has `status` in `scheduled | live | completed`. Completed requires different scores; scheduled/live may be level. Only completed matches count in standings, fair share and win/loss. The add-match form auto-selects Completed when either score is 21 or more.
-- **FR-032**: Live matches MUST offer per-side counters (large +1, small −1, range 0–50) to any participant of the session, the owning admin and the super admin (`score_matches`). Counter changes are atomic, are not versioned, produce no history rows, and store no sequence. The "Complete match" action is highlighted only when a side has at least 21 and leads by at least 2 (no auto-complete). Scores are limited to 0–50 everywhere, enforced by a database check as well as the UI.
+- **FR-032**: Live matches MUST offer per-side counters (large +1, small −1, range 0–30) to any participant of the session, the owning admin and the super admin (`score_matches`). Counter changes are atomic, are not versioned, produce no history rows, and store no sequence. The "Complete match" action is highlighted only when a side has at least 21 and leads by at least 2 (no auto-complete). Scores are limited to 0–30 everywhere, enforced by a database check as well as the UI.
 - **FR-033**: A player is **No-Show** when (a) the session has ended (`status='closed'` or `expires_at <= now()`) and the player has no presence batch (automatic, computed on read), or (b) an admin with `manage_presence` marked them while the session is active. Only players with no batches can be marked; checking a player in clears the mark. No-Show is visible to everyone as a tag next to the name in standings and player lists.
 - **FR-034**: The match form MUST list only players currently checked in (open batch). Editing a match also keeps that match's existing players. A light note explains this until every participant is checked in; with nobody checked in it says an admin needs to check players in. This is a UI rule; the database does not reject matches with players who are not checked in, so admins can correct records.
 - **FR-035**: The session payload MUST expose to everyone `players[].here`, `players[].no_show` and `session.admins` (the owner admin first, then every active admin or super admin who is a participant, then the remaining active super admins; names, plus `user_id` only in the full payload). The UI MUST show the admins in the card header with the gear-and-wrench icon and the same icon next to an admin's name wherever players are listed.
@@ -312,6 +318,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-23: Roadmap phase 1 (FR-070 to FR-075). Supersedes the 0–50 score limit and the need for unequal scores.
 - 2026-12-23: Game renamed to session everywhere (FR-069); redesign roadmap recorded. Older entries below keep the wording of their time.
 - 2026-12-22: Voice privacy alternatives recorded in research D11 (not adopted).
 - 2026-12-22: Per-role daily voice limits (30 default, 100 super admin) and token / approximate cost display after a voice call (FR-067, FR-068).

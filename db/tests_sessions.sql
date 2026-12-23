@@ -54,7 +54,7 @@ begin
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_1, gid, array[p1,p2,p3]::uuid[], array[p4]::uuid[], v), 'invalid_input'), '3 on a side rejected';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_1, gid, '{}'::uuid[], array[p4]::uuid[], v), 'invalid_input'), 'empty side rejected';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_1, gid, array[p1]::uuid[], array[p1]::uuid[], v), 'invalid_input'), 'same player both sides rejected';
-  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,21,%s)', t_1, gid, array[p1]::uuid[], array[p2]::uuid[], v), 'invalid_input'), 'tie rejected';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,0,0,%s)', t_1, gid, array[p1]::uuid[], array[p2]::uuid[], v), 'invalid_input'), '0-0 is not a result';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_1, gid, array[p1]::uuid[], array[p5]::uuid[], v), 'invalid_input'), 'non-participant opponent rejected';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_5, gid, array[p1]::uuid[], array[p2]::uuid[], v), 'forbidden'), 'non-participant cannot add';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,5,%s)', t_1, gid, array[p1]::uuid[], array[p2]::uuid[], 2), 'version_conflict'), 'stale version rejected';
@@ -168,16 +168,16 @@ begin
   assert (select snapshot->'session'->>'starts_at' from public.session_history where session_id = gid and version = 1) is not null, 'history snapshot records starts_at';
   assert (public.list_players(t_a)->0 ? 'username'), 'list_players returns usernames';
 
-  -- match states, live counters, 50 cap ----------------------------------------------
+  -- match states, live counters, 30 cap ----------------------------------------------
   g := public.create_session(t_a, 'States', array[p1,p3,p4,p5]::uuid[]);
   gid := (g->'session'->>'id')::uuid;
-  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,21,21,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'completed'), 'invalid_input'), 'completed needs different scores';
-  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,51,3,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'completed'), 'invalid_input'), 'score above 50 rejected';
-  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,3,51,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'live'), 'invalid_input'), 'score above 50 rejected for live too';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,0,0,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'completed'), 'invalid_input'), 'a completed match cannot be 0-0';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,31,3,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'completed'), 'invalid_input'), 'score above 30 rejected';
+  assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,3,31,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'live'), 'invalid_input'), 'score above 30 rejected for live too';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,-1,3,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'live'), 'invalid_input'), 'negative score rejected';
   assert pg_temp.fails(format('select public.add_match(%L,%L,%L,%L,1,2,1,%L)', t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 'bogus'), 'invalid_input'), 'unknown status rejected';
-  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 50, 48, 1, 'completed');
-  assert (g->'matches'->0->>'status') = 'completed', '50-48 completed is allowed (cap is inclusive)';
+  g := public.add_match(t_1, gid, array[p1]::uuid[], array[p3]::uuid[], 30, 29, 1, 'completed');
+  assert (g->'matches'->0->>'status') = 'completed', '30-29 completed is allowed (cap is inclusive, one point win)';
   g := public.add_match(t_1, gid, array[p1,p4]::uuid[], array[p3,p5]::uuid[], 7, 7, 2, 'live');
   select (g->'matches'->1->>'id')::uuid into mid;
   assert (g->'matches'->1->>'status') = 'live' and (g->'matches'->1->>'score_a')::int = 7, 'live match may be level';
@@ -200,9 +200,9 @@ begin
   assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_b, mid, 'a'), 'forbidden'), 'other admin (not in session) cannot adjust';
   assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,2)', t_1, mid, 'a'), 'invalid_input'), 'delta must be +/-1';
   assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'c'), 'invalid_input'), 'side must be a or b';
-  update public.matches set score_a = 50 where id = mid;
+  update public.matches set score_a = 30 where id = mid;
   r := public.adjust_score(t_1, mid, 'a', 1);
-  assert (r->>'score_a')::int = 50, 'counter stops at 50';
+  assert (r->>'score_a')::int = 30, 'counter stops at 30';
   update public.matches set score_b = 0 where id = mid;
   r := public.adjust_score(t_1, mid, 'b', -1);
   assert (r->>'score_b')::int = 0, 'counter stops at 0';
@@ -222,8 +222,8 @@ begin
   assert (select (e->>'played')::int from jsonb_array_elements(g->'standings') e where e->>'name' = 'P5') = 1, 'completed match now counts';
   assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'a'), 'invalid_input'), 'no counters once completed';
   g := public.set_match_status(t_1, mid, 'live', v + 1);
-  update public.matches set score_a = 12, score_b = 12 where id = mid;
-  assert pg_temp.fails(format('select public.set_match_status(%L,%L,%L,%s)', t_1, mid, 'completed', v + 2), 'invalid_input'), 'cannot complete a level match';
+  update public.matches set score_a = 0, score_b = 0 where id = mid;
+  assert pg_temp.fails(format('select public.set_match_status(%L,%L,%L,%s)', t_1, mid, 'completed', v + 2), 'invalid_input'), 'cannot complete a 0-0 match';
   g := public.close_session(t_a, gid, v + 2);
   assert pg_temp.fails(format('select public.adjust_score(%L,%L,%L,1)', t_1, mid, 'a'), 'session_closed'), 'counters stop when the session is closed';
 
@@ -532,6 +532,20 @@ begin
   g := public.create_session(t_sa, 'Soon rename', array[p1,p3]::uuid[], now() + interval '1 day');
   g := public.rename_session(t_sa, (g->'session'->>'id')::uuid, 'Soon renamed');
   assert g->'session'->>'title' = 'Soon renamed', 'upcoming sessions can be renamed';
+
+  -- draws ----------------------------------------------------------------------------------
+  g := public.create_session(t_a, 'Draws', array[p1,p3]::uuid[]);
+  gid := (g->'session'->>'id')::uuid;
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p3]::uuid[], 12, 12, (g->'session'->>'version')::int, 'completed');
+  assert (select bool_and((e->>'played')::int = 1 and (e->>'won')::int = 0 and (e->>'lost')::int = 0 and (e->>'drawn')::int = 1 and (e->>'diff')::int = 0) from jsonb_array_elements(g->'standings') e), 'a level match counts as played and drawn, no win or loss';
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p3]::uuid[], 11, 6, (g->'session'->>'version')::int, 'completed');
+  assert (select (e->>'won')::int = 1 and (e->>'lost')::int = 0 and (e->>'drawn')::int = 1 and (e->>'played')::int = 2 from jsonb_array_elements(g->'standings') e where e->>'name' = 'P1'), '11 point win beside a draw';
+  g := public.add_match(t_a, gid, array[p1]::uuid[], array[p3]::uuid[], 0, 0, (g->'session'->>'version')::int, 'live');
+  mid := (g->'matches'->2->>'id')::uuid;
+  assert pg_temp.fails(format('select public.set_match_status(%L,%L,%L,%s)', t_a, mid, 'completed', (g->'session'->>'version')::int), 'invalid_input'), 'a 0-0 live match cannot be completed';
+  perform public.adjust_score(t_a, mid, 'a', 1); perform public.adjust_score(t_a, mid, 'b', 1);
+  g := public.set_match_status(t_a, mid, 'completed', (g->'session'->>'version')::int);
+  assert (select (e->>'drawn')::int = 2 from jsonb_array_elements(g->'standings') e where e->>'name' = 'P3'), 'a level live match can be completed as a draw';
 
   -- voice_begin ---------------------------------------------------------------------------
   g := public.create_session(t_a, 'Voice session', array[p1,p3,p4]::uuid[]);

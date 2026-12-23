@@ -12,7 +12,7 @@ const DRAIN_LIMIT_BYTES = 12_000_000;
 const SILENCE_PEAK = 400; // out of 32768
 const MIN_CONFIDENCE = 0.6;
 const MIN_RESULT_PROB = 0.5;
-const MAX_SCORE = 50;
+const MAX_SCORE = 30;
 const NOBODY = "nobody";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";

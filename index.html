@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
 <title>Badminton Tracker</title>
-<link rel="stylesheet" href="assets/style.css?v=202612231217">
+<link rel="stylesheet" href="assets/style.css?v=202612231248">
 </head>
 <body>
 <main>
@@ -15,7 +15,7 @@
 <div class="status" id="status"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612231217"></script>
+<script src="assets/app.js?v=202612231248"></script>
 <script>
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
@@ -60,7 +60,10 @@ const adminsHtml = g => (g.admins && g.admins.length) ? `<div class="admins mute
 const dur = t => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const hm = sec => { const m = Math.round((sec || 0) / 60); return `${Math.floor(m / 60)}:${pad2(m % 60)}`; };
 const isAdminOf = p => !!me && hasIds(p) && (me.role === 'super_admin' || p.session.created_by === me.id);
-const canComplete = m => Math.max(m.score_a, m.score_b) >= 21 && Math.abs(m.score_a - m.score_b) >= 2;
+const reachedEnd = (a, b) => Math.max(a, b) >= 30 || (Math.max(a, b) >= 21 && Math.abs(a - b) >= 2);
+const canComplete = m => reachedEnd(m.score_a, m.score_b);
+const sameRecord = (a, b) => a.played === b.played && a.won === b.won && (a.drawn || 0) === (b.drawn || 0) && a.diff === b.diff;
+const ranks = rows => rows.reduce((out, r, i) => out.concat(i && sameRecord(r, rows[i - 1]) ? out[i - 1] : i + 1), []);
 const isMe = x => !!me && (x.user_id ? x.user_id === me.id : x.name === me.display_name);
 
 // ---------- data ----------
@@ -210,23 +213,13 @@ function renderNav() {
     <button class="avatar ${tab === 'account' ? 'on' : ''}" data-tab="account" title="${me ? esc(me.display_name) : 'Log in'}" aria-label="${me ? 'Account: ' + esc(me.display_name) : 'Log in'}">${AVATAR}</button>`;
 }
 
-function standingsSection(rows, a, p) {
+function standingsSection(rows, p) {
   const flags = new Map(p ? p.players.map(x => [pkey(x), x]) : []);
   const g = p ? p.session : {};
-  const am = new Map(a ? a.players.map(x => [x.user_id, x]) : []);
-  const adm = !!a;
-  const extraHead = adm ? '<th class="adm" title="Time present">Time</th><th class="adm" title="Fair share = completed matches × time present ÷ session time">Fair</th><th class="adm" title="Played minus fair share">±</th>' : '';
-  const extra = r => {
-    if (!adm) return '';
-    const x = r.user_id ? am.get(r.user_id) : null;
-    if (!x) return '<td class="adm">–</td><td class="adm">–</td><td class="adm">–</td>';
-    const d = x.diff;
-    return `<td class="adm">${hm(x.present_seconds)}</td><td class="adm">${x.fair_share === null ? '–' : x.fair_share.toFixed(1)}</td><td class="adm ${d === null ? '' : d < -0.05 ? 'neg' : d > 0.05 ? 'pos' : ''}">${d === null ? '–' : (d > 0 ? '+' : '') + d.toFixed(1)}</td>`;
-  };
-  const table = rows.length ? `<div class="scroll short"><table><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>Win%</th><th>+/−</th>${extraHead}</tr>
-    ${rows.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${mark(r, g)}${esc(r.name)}${isMe(r) ? ' <span class="you">You</span>' : ''}${(flags.get(pkey(r)) || {}).no_show ? ' <span class="st ns">No-show</span>' : ''}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td>
-    <td>${r.played ? Math.round(100 * r.won / r.played) + '%' : '–'}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td>${extra(r)}</tr>`).join('')}</table></div>
-    ${adm ? '<p class="hint small">Admin only. Time = time present. Fair = completed matches × time present ÷ session time. ± = played − fair (blue: fewer than fair, orange: more).</p>' : ''}` : '<div class="pad mute">No players.</div>';
+  const rk = ranks(rows), draws = rows.some(r => r.drawn);
+  const table = rows.length ? `<table class="stand"><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th>${draws ? '<th title="Draws">D</th>' : ''}<th>L</th><th>Win%</th><th>+/−</th></tr>
+    ${rows.map((r, i) => `<tr><td>${rk[i]}</td><td class="name">${mark(r, g)}${esc(r.name)}${isMe(r) ? ' <span class="you">You</span>' : ''}${(flags.get(pkey(r)) || {}).no_show ? ' <span class="st ns">No-show</span>' : ''}</td><td>${r.played}</td><td>${r.won}</td>${draws ? `<td>${r.drawn || 0}</td>` : ''}<td>${r.lost}</td>
+    <td>${r.played ? Math.round(100 * r.won / r.played) + '%' : '–'}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table>` : '<div class="pad mute">No players.</div>';
   return section('Standings', {count: rows.length ? rows.length : '', body: `<div class="sec-body flush">${table}</div>`});
 }
 
@@ -319,6 +312,11 @@ function matchRow(m, canEdit, canDel, id, canHist, canScore, canRepeat) {
       <div class="mgrid">${side('', A, dash)}${side('', B, dash)}</div>
       ${(start || histBtn || icons) ? `<div class="mfoot"><div class="macts">${start}${histBtn}</div>${icons}</div>` : ''}</div>`;
   }
+  if (m.score_a === m.score_b) {
+    return `<div class="m m2"><div class="mgrid">${side('', A, `<span class="ts">${m.score_a}</span>`)}${side('', B, `<span class="ts">${m.score_b}</span>`)}</div>
+    <span class="sr">Final score ${m.score_a} – ${m.score_b}, draw</span>
+    <div class="mfoot"><span><span class="badge sched">Draw</span> ${when}</span><div class="macts">${histBtn}${icons}</div></div></div>`;
+  }
   const aWon = m.score_a > m.score_b;
   const top = aWon ? [A, m.score_a] : [B, m.score_b], bottom = aWon ? [B, m.score_b] : [A, m.score_a];
   return `<div class="m m2"><div class="mgrid">${side('win', top[0], `<span class="ts">${top[1]}</span>`)}${side('lose', bottom[0], `<span class="ts">${bottom[1]}</span>`)}</div>
@@ -335,7 +333,7 @@ function matchesSection(p, s, canEditM, canDelM, canHist, canScore, canRepeat) {
   const rows = list.length ? list.map(m => matchRow(m, canEditM, canDelM, g.id, canHist, canScore, canRepeat)).join('') :
     `<div class="pad mute">${f ? 'No matches for this filter.' : 'No matches yet.'}</div>`;
   return section('Matches', {count: f ? `${list.length} of ${all.length}` : all.length, extra,
-    body: `${s.fo ? filterDrawer(p, s) : ''}${active}<div class="sec-body flush"><div class="scroll">${rows}</div></div>`});
+    body: `${s.fo ? filterDrawer(p, s) : ''}${active}<div class="sec-body flush">${rows}</div>`});
 }
 
 function msgLine(s) {
@@ -355,7 +353,7 @@ function matchForm(p, s) {
   const note = g.backdated ? 'Past session: every participant is listed.' : ended ? `The session has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
     : !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
   const A = parts.filter(x => s.sel[x.user_id] === 'A'), B = parts.filter(x => s.sel[x.user_id] === 'B');
-  const seg = ['scheduled', 'live', 'completed'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${g.id}" data-s="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
+  const seg = ['scheduled', 'live', 'completed'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${g.id}" data-s="${k}">${k === 'scheduled' ? 'Schedule' : k[0].toUpperCase() + k.slice(1)}</button>`).join('');
   const mine = vs && vs.gid === g.id ? vs : null, vbusy = !!mine && mine.phase === 'busy';
   const canVoice = !s.editMatch && can(me, 'voice_matches');
   const micBtn = !canVoice ? '' : mine && mine.phase === 'rec' ? `<button class="ibtn rec" type="button" data-act="mvoice" data-g="${g.id}" title="Stop recording" aria-label="Stop recording">${ICON_STOP}</button>`
@@ -365,7 +363,7 @@ function matchForm(p, s) {
     ? `<div class="vstat rec" role="status"><span class="recdot"></span><span>Listening… <b data-vleft>${mine.left}</b>s left. Say both teams and their scores, then tap ■.</span></div>`
     : `<div class="vstat" role="status"><span class="spin"></span><span>Understanding what you said…</span><span class="vbar"></span></div>`) : '';
   const body = `${vstrip}<div class="vwrap ${vbusy ? 'vbusy' : ''}" ${vbusy ? 'inert aria-busy="true"' : ''}><label class="lbl">Match state</label><div class="seg" data-mseg="${g.id}">${seg}</div>
-    <p class="hint" style="margin:6px 0 12px">Switches to Completed when a score reaches 21. Live matches get +/− counters.</p>
+    <p class="hint" style="margin:6px 0 12px">Switches to Completed at 21 with a 2 point lead, or at 30. Live matches get +/− counters.</p>
     <div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="lbl" style="margin:0">Players</label>
       ${s.editMatch ? '' : `<div class="row" style="gap:8px">${micBtn}<button class="ibtn" type="button" data-act="mclear" data-g="${g.id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${g.id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
     <p class="mute" style="margin:0 0 10px">Tap a name: Team A → Team B → none. Each team has 1 or 2 players.</p>
@@ -373,12 +371,12 @@ function matchForm(p, s) {
     ${note ? `<p class="hint small" style="margin:8px 0 0">${esc(note)}</p>` : ''}
     <div class="sides"><div class="side A"><b>Team A</b>${A.length ? esc(names(A)) : '<span class="mute">–</span>'}</div>
     <div class="side B"><b>Team B</b>${B.length ? esc(names(B)) : '<span class="mute">–</span>'}</div></div>
-    <div data-scorebox="${g.id}" ${s.mstatus === 'scheduled' ? 'hidden' : ''}><label class="lbl">Score (0–50)</label>
-    <div class="scores"><input type="number" inputmode="numeric" min="0" max="50" placeholder="0" data-in="sa" data-g="${g.id}" value="${esc(s.sa)}"><span class="mute">–</span>
-    <input type="number" inputmode="numeric" min="0" max="50" placeholder="0" data-in="sb" data-g="${g.id}" value="${esc(s.sb)}"></div></div>
+    <div data-scorebox="${g.id}" ${s.mstatus === 'scheduled' ? 'hidden' : ''}><label class="lbl">Score (0–30)</label>
+    <div class="scores"><input type="number" inputmode="numeric" min="0" max="30" placeholder="0" data-in="sa" data-g="${g.id}" value="${esc(s.sa)}"><span class="mute">–</span>
+    <input type="number" inputmode="numeric" min="0" max="30" placeholder="0" data-in="sb" data-g="${g.id}" value="${esc(s.sb)}"></div></div>
     ${msgLine(s)}
-    ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savematch" data-g="${g.id}">${s.editMatch ? 'Save changes' : 'Add match'}</button>`)}</div>`;
-  return section(s.editMatch ? 'Edit match' : 'New match', {body: `<div class="sec-body">${body}</div>`});
+    ${footer(`<button class="sec" type="button" data-act="cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="savematch" data-g="${g.id}">${s.editMatch ? 'Save changes' : s.mstatus === 'scheduled' ? 'Schedule match' : 'Add match'}</button>`)}</div>`;
+  return section(s.editMatch ? 'Edit match' : ended && !g.backdated ? 'Add a missed match' : 'New match', {body: `<div class="sec-body">${body}</div>`});
 }
 
 function editPanel(p, s) {
@@ -415,10 +413,10 @@ function attendanceSection(p, s, a, canEdit) {
     const ns = !canAct || !x.user_id ? '' : (x.no_show ? (x.no_show_auto ? '' : `<button class="sec sm" type="button" data-act="nsu" data-g="${g.id}" data-u="${x.user_id}">Undo no-show</button>`) : (!x.checked_in && !x.batches.length ? `<button class="sec sm danger" type="button" data-act="nsh" data-g="${g.id}" data-u="${x.user_id}">No-show</button>` : ''));
     const btn = !canAct || !x.user_id ? '' : (x.checked_in ? `<button class="sec sm" type="button" data-act="cout" data-g="${g.id}" data-u="${x.user_id}">Check out</button>` : `<button class="pri sm" type="button" data-act="cin" data-g="${g.id}" data-u="${x.user_id}">Check in</button>`);
     const edit = canEdit && x.user_id ? `<button class="ghost" type="button" data-act="attedit" data-g="${g.id}" data-u="${x.user_id}">Edit times</button>` : '';
-    const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''}</div></div><div class="btns">${btn}${ns}${edit}</div></div>`;
+    const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''} · played ${x.played}${x.fair_share === null ? '' : ` · fair ${x.fair_share.toFixed(1)} <span class="${x.diff < -0.05 ? 'neg' : x.diff > 0.05 ? 'pos' : ''}">(${x.diff > 0 ? '+' : ''}${x.diff.toFixed(1)})</span>`}</div></div><div class="btns">${btn}${ns}${edit}</div></div>`;
     return row + (s.attEdit && s.attEdit.uid === x.user_id ? attEditor(g.id, s.attEdit) : '');
   }).join('');
-  return section('Attendance', {count: `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush"><div class="scroll tall">${rows}</div><p class="hint small">Admin only. ${a.ended ? 'The session has ended: everyone was checked out automatically at the end time.' : 'Check in starts a timer at the current time; Check out stops it. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
+  return section('Attendance', {count: a.ended ? `${a.players.filter(x => x.present_seconds > 0).length} attended` : `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush">${rows}<p class="hint small">Admin only. Fair = completed matches × time present ÷ session time; the bracket is played minus fair. ${a.ended ? 'The session has ended: everyone was checked out automatically at the end time.' : 'Check in starts a timer at the current time; Check out stops it. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
 }
 
 function histText(h) {
@@ -465,13 +463,13 @@ function historyPanel(p, s) {
   if (s.ver) {
     const v = s.ver;
     ver = `<div style="padding:12px;border-top:1px solid var(--bd)">${section(`Session as of v${v.version} · ${fmt(v.at)}`, {extra: `<button class="ghost" data-act="hclose" data-g="${g.id}">Close</button>`,
-      body: `<div class="sec-body flush"><div class="scroll short"><table><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>+/−</th></tr>${v.standings.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table></div>
-      <div class="scroll short">${v.matches.length ? [...v.matches].reverse().map(m => matchRow(m, false, false, g.id, false)).join('') : '<div class="pad mute">No matches yet.</div>'}</div></div>`})}</div>`;
+      body: `<div class="sec-body flush"><table class="stand"><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>+/−</th></tr>${v.standings.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table>
+      <div>${v.matches.length ? [...v.matches].reverse().map(m => matchRow(m, false, false, g.id, false)).join('') : '<div class="pad mute">No matches yet.</div>'}</div></div>`})}</div>`;
   }
   const note = s.mfilter ? 'This match' : s.f ? `${s.f.k === 'p' ? 'Player' : 'Pair'}: ${esc(s.f.label)}` : '';
   const extra = s.mfilter ? `<button class="ghost" data-act="hall" data-g="${g.id}">Show whole session</button>` : '';
   return section('History', {count: list ? list.length : '', extra,
-    body: `${note ? `<div class="af"><span>Filtered · <b>${note}</b></span></div>` : ''}<div class="sec-body flush"><div class="scroll">${rows}</div>${ver}</div>`});
+    body: `${note ? `<div class="af"><span>Filtered · <b>${note}</b></span></div>` : ''}<div class="sec-body flush">${rows}${ver}</div>`});
 }
 
 function card(p, where) {
@@ -492,7 +490,7 @@ function card(p, where) {
   const exp = s.exp !== undefined ? s.exp : where === 'live';
   const badge = g.backdated && g.is_live ? `<span class="badge warn">Past session · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
-    `<span class="badge off">${g.status === 'closed' ? 'Closed' : 'Ended'}</span>`;
+    '';
   const sub = [`${upcoming ? 'starts ' : ''}${fmt(g.starts_at)} – ${fmtT(g.ends_at)}`, `${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
   let h = `<div class="card" data-card="${g.id}"><div class="session-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(g.title)}</span>${canRename ? `<button class="ibtn sm" type="button" title="Rename session" aria-label="Rename session" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3><div class="mute">${sub}</div>${adminsHtml(g)}</div>${badge}</div>`;
   if (s.rn && canRename) h += section('Rename session', {body: `<div class="sec-body"><label class="lbl">Session title</label><input type="text" maxlength="60" data-in="rtitle" data-g="${g.id}" value="${esc(s.rtitle)}" autocomplete="off">
@@ -500,7 +498,7 @@ function card(p, where) {
     ${footer(`<button class="sec" type="button" data-act="rn_cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="rn_save" data-g="${g.id}">Save</button>`)}</div>`});
   if (exp) {
     const acts = [];
-    if (canAdd && s.mode !== 'match') acts.push(`<button class="pri" data-act="add" data-g="${g.id}">Add match</button>`);
+    if (canAdd && s.mode !== 'match') acts.push(`<button class="pri" data-act="add" data-g="${g.id}">${!g.backdated && (g.status === 'closed' || Date.now() >= new Date(g.ends_at)) ? 'Add missed match' : 'Add match'}</button>`);
     if (canManage && g.status === 'open' && s.mode !== 'edit') acts.push(`<button class="sec" data-act="edit" data-g="${g.id}">Edit session</button>`);
     if (canHist) acts.push(`<button class="sec" data-act="hist" data-g="${g.id}">${s.mode === 'history' && !s.mfilter ? 'Hide history' : 'History'}</button>`);
     const danger = [];
@@ -516,7 +514,7 @@ function card(p, where) {
         <p class="hint">Matches can be added once the session starts (in ${startsIn(g.starts_at)}).</p></div>`});
     } else {
       if (adminOf && att[g.id]) h += attendanceSection(p, s, att[g.id], g.is_live || isSuper);
-      h += standingsSection(p.standings, adminOf ? att[g.id] : null, p);
+      h += standingsSection(p.standings, p);
       h += matchesSection(p, s, canEditM, canDelM, canHist, canScore, canAdd);
     }
   }
@@ -627,7 +625,7 @@ function render() {
   setStatus();
 }
 function setStatus(msg) {
-  const t = msg || (lastOk ? `Updated ${lastOk.toLocaleTimeString()} · refreshes every minute` : '');
+  const t = msg || '';
   $('status').innerHTML = t ? `${esc(t)} <button class="ghost" id="rf" type="button">Refresh now</button>` : '';
 }
 $('status').addEventListener('click', async e => {
@@ -777,10 +775,10 @@ $('view').addEventListener('input', e => {
     if (ei) { ei.value = s.end; ei.min = localInput(new Date(b.getTime() + 15 * 60000)); ei.max = localInput(new Date(b.getTime() + 210 * 60000)); }
   }
   if (k === 'sa' || k === 'sb') {
-    if (+t.value > 50) { t.value = '50'; s[k] = '50'; }
-    const hi = Math.max(+s.sa || 0, +s.sb || 0);
-    if (hi >= 21 && s.mstatus !== 'completed') { s.mstatus = 'completed'; s.auto = true; paintSeg(t.dataset.g); }
-    else if (hi < 21 && s.auto && s.mstatus === 'completed') { s.mstatus = 'live'; s.auto = false; paintSeg(t.dataset.g); }
+    if (+t.value > 30) { t.value = '30'; s[k] = '30'; }
+    const over = reachedEnd(+s.sa || 0, +s.sb || 0);
+    if (over && s.mstatus !== 'completed') { s.mstatus = 'completed'; s.auto = true; paintSeg(t.dataset.g); }
+    else if (!over && s.auto && s.mstatus === 'completed') { s.mstatus = 'live'; s.auto = false; paintSeg(t.dataset.g); }
     return;
   }
   if (k === 'q') { const box = document.querySelector(`[data-res="${t.dataset.g}"]`); if (box) box.innerHTML = resultsHtml(t.dataset.g); }
@@ -873,7 +871,7 @@ $('view').addEventListener('click', async e => {
     const st = s.mstatus;
     let sa = s.sa === '' ? 0 : +s.sa, sb = s.sb === '' ? 0 : +s.sb;
     if (st === 'scheduled') { sa = 0; sb = 0; }
-    const bad = !Number.isInteger(sa) || !Number.isInteger(sb) || sa < 0 || sb < 0 || sa > 50 || sb > 50 || (st === 'completed' && (s.sa === '' || s.sb === '' || sa === sb));
+    const bad = !Number.isInteger(sa) || !Number.isInteger(sb) || sa < 0 || sb < 0 || sa > 30 || sb > 30 || (st === 'completed' && (s.sa === '' || s.sb === '' || (sa === 0 && sb === 0)));
     if (bad) { s.err = INPUT_FIELDS.scores; render(); scrollErr(id); return; }
     await run(id, async () => {
       if (s.editMatch) await rpc('edit_match', {p_match_id: s.editMatch, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
@@ -890,7 +888,7 @@ $('view').addEventListener('click', async e => {
   }
   if (act === 'sinc' || act === 'sdec') {
     const mm = p.matches.find(x => x.id === m), side = b.dataset.side, key = side === 'a' ? 'score_a' : 'score_b';
-    const d = act === 'sinc' ? 1 : -1, old = mm[key], nv = Math.max(0, Math.min(50, old + d));
+    const d = act === 'sinc' ? 1 : -1, old = mm[key], nv = Math.max(0, Math.min(30, old + d));
     if (nv === old) return;
     mm[key] = nv; paintScore(mm);
     try {

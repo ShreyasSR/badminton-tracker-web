@@ -134,9 +134,16 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 ## Phase 23: Rename game to session (roadmap phase 0, 2026-12-23)
 - [x] T230 Migration 29 generated from the live definitions; rehearsed with the SQL suites in a rolled-back transaction
 - [x] T231 Frontend, Edge Function and tests renamed
-- [ ] T232 Release (needs user go-ahead): back up, apply migration, redeploy function, push, run all suites
+- [x] T232 Release (needs user go-ahead): back up, apply migration, redeploy function, push, run all suites
+
+## Phase 24: Roadmap phase 1 (2026-12-23)
+- [x] T240 Migration 30: score cap 30, draws, `drawn` in standings (+ tests); Edge Function scores 0 to 30
+- [x] T241 UI: draws, shared ranks, no nested scroll, fitting table, less clutter, ended wording, Schedule label
+- [x] T242 Browser tests, phone width check, release on user go-ahead
 
 ## Change Log
+- 2026-12-23: Phase 24 released (migrations 30 and 31, function redeployed).
+- 2026-12-23: Phase 23 released (migration 29, df0c565); SQL suites and browser runs pass on the live project.
 - 2026-12-22: Phase 22 done (migration 28, function redeployed): daily voice limit by role (30 default, 100 super admin); tokens and approximate cost (rupees, 4 decimals) shown after a voice call. Checked at phone width.
 - 2026-12-22: Phase 21 done (migration 27, function redeployed): `voice_log` with user, game, outcome and input tokens; no cost field exists in Google's response. Not yet committed or pushed.
 - 2026-12-22: Phase 20 done (migration 26, Edge Function `voice-match`, mic UI). Verified with synthesized speech against the live function and `e2e12` (stubbed microphone). Not yet committed or pushed.

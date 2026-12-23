@@ -32,7 +32,7 @@ const INPUT_FIELDS = {
   players: 'Pick at least 2 players.',
   players_in_matches: 'A player who already has matches cannot be removed.',
   teams: 'Each team needs 1 or 2 participants, and nobody can be on both teams.',
-  scores: 'Scores must be between 0 and 50, and different for a completed match.',
+  scores: 'Scores must be between 0 and 30, and a completed match cannot be 0–0.',
   status: 'Pick a valid match state.',
   match_not_live: 'This match is not live.',
   batches: 'Check the times: each batch needs an end after its start, batches cannot overlap, and only the last one can be open.',
