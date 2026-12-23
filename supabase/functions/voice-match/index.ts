@@ -39,7 +39,7 @@ const MESSAGES: Record<string, string> = {
   window_expired: "The edit window for this session has ended.",
   rate_limited: "You've used today's voice limit. Enter this match by hand.",
   not_a_result: "That didn't sound like a match result. Try: “Anish Naveen 21, Shreyas Yeshwanth 10”.",
-  no_players: "I couldn't make out the players. Say both teams' names, then each score.",
+  no_players: "I couldn't make out the players. Say both teams' names with their scores, or pick the teams first and say just the scores.",
   ambiguous: "I heard the same player more than once. Please try again, saying each name clearly.",
   timeout: "The voice service took too long. Please try again.",
   busy: "The voice service is busy. Try again in a minute.",
@@ -123,6 +123,17 @@ async function appRpc(name: string, args: Record<string, unknown>, key = APP_KEY
   return { ok: false, code: code in MESSAGES ? code : "upstream" };
 }
 
+type Player = { user_id: string; name: string };
+// The teams already selected on screen, if they are a valid selection of this session's players.
+function chosenTeams(teams: any, players: Player[]): { a: Player[]; b: Player[] } | null {
+  if (!teams || !Array.isArray(teams.a) || !Array.isArray(teams.b)) return null;
+  const pick = (ids: unknown[]) => ids.map((id) => players.find((p) => p.user_id === id)).filter(Boolean) as Player[];
+  const a = pick(teams.a), b = pick(teams.b);
+  if (a.length !== teams.a.length || b.length !== teams.b.length || a.length < 1 || a.length > 2 || b.length < 1 || b.length > 2) return null;
+  if (new Set([...a, ...b].map((p) => p.user_id)).size !== a.length + b.length) return null;
+  return { a, b };
+}
+
 function questions(players: { name: string }[]) {
   const options: Record<string, string> = {};
   players.forEach((p, i) => { options[`p${String(i).padStart(2, "0")}`] = `The player named ${p.name}.`; });
@@ -131,13 +142,14 @@ function questions(players: { name: string }[]) {
   for (let n = 0; n <= MAX_SCORE; n++) scores[`s${String(n).padStart(2, "0")}`] = `The score is ${n}.`;
   const slot = (text: string) => ({ type: "choice", instructions: text, criteria: options });
   return {
-    is_result: { type: "noul", instructions: "Does the input report the result of a badminton match, i.e. two sides and a score for each?" },
+    is_result: { type: "noul", instructions: "Does the input report a badminton match result, i.e. two scores, with or without player names?" },
+    names_given: { type: "noul", instructions: "Does the speaker say the name of at least one player in the audio?" },
     a1: slot("The first pair named is Team A. Which player is named FIRST in Team A?"),
     a2: slot("The first pair named is Team A. Which player is named SECOND in Team A? Choose nobody if Team A has one player."),
     b1: slot("The second pair named is Team B. Which player is named FIRST in Team B?"),
     b2: slot("The second pair named is Team B. Which player is named SECOND in Team B? Choose nobody if Team B has one player."),
-    score_a: { type: "choice", instructions: "What is Team A's score (the score said right after the first pair)?", criteria: scores },
-    score_b: { type: "choice", instructions: "What is Team B's score (the score said right after the second pair)?", criteria: scores },
+    score_a: { type: "choice", instructions: "What is Team A's score: the FIRST score the speaker says (after the first pair, if names are said)?", criteria: scores },
+    score_b: { type: "choice", instructions: "What is Team B's score: the SECOND score the speaker says (after the second pair, if names are said)?", criteria: scores },
   };
 }
 
@@ -201,6 +213,12 @@ Deno.serve(async (req: Request) => {
   const players: { user_id: string; name: string }[] = begin.data?.players ?? [];
   if (players.length < 2) return bail("no_players");
 
+  const chosen = chosenTeams(body.teams, players);
+  const context = chosen
+    ? `The teams already selected on screen are Team A: ${chosen.a.map((p) => p.name).join(" and ")}; Team B: ${chosen.b.map((p) => p.name).join(" and ")}. ` +
+      "The speaker may say only the two scores, for example '21 12': the first score is Team A's and the second is Team B's.\n"
+    : "";
+
   // 3. ask the Decisions API
   let result: any;
   try {
@@ -209,7 +227,7 @@ Deno.serve(async (req: Request) => {
       headers: { "x-goog-api-key": GEMINI_KEY, "content-type": "application/json" },
       body: JSON.stringify({
         model: MODEL,
-        input: [{ type: "text", text: INTRO }, { type: "audio", data: audio, mime_type: "audio/wav" }],
+        input: [{ type: "text", text: INTRO + context }, { type: "audio", data: audio, mime_type: "audio/wav" }],
         questions: questions(players),
       }),
       signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
@@ -237,9 +255,12 @@ Deno.serve(async (req: Request) => {
   if (!a || !a.is_result || !a.a1 || !a.b1 || !a.score_a || !a.score_b) return bail("upstream", { tokens });
   if (Number(a.is_result.noul) < MIN_RESULT_PROB) return bail("not_a_result", { tokens });
 
+  // Scores only, with teams already selected: keep those teams. Named players take precedence.
+  const scoresOnly = !!chosen && Number(a.names_given?.noul ?? 1) < 0.5;
   const who = (k: string) => (a[k].choice === NOBODY ? null : players[Number(String(a[k].choice).slice(1))] ?? null);
-  const team_a = [who("a1"), who("a2")].filter(Boolean) as { user_id: string; name: string }[];
-  const team_b = [who("b1"), who("b2")].filter(Boolean) as { user_id: string; name: string }[];
+  const team_a = scoresOnly ? chosen!.a : [who("a1"), who("a2")].filter(Boolean) as Player[];
+  const team_b = scoresOnly ? chosen!.b : [who("b1"), who("b2")].filter(Boolean) as Player[];
+  if (!scoresOnly && !chosen && Number(a.names_given?.noul ?? 1) < 0.5) return bail("no_players", { tokens });
   if (!team_a.length || !team_b.length) return bail("no_players", { tokens });
   const all = [...team_a, ...team_b].map((p) => p.user_id);
   if (new Set(all).size !== all.length) return bail("ambiguous", { tokens });
@@ -247,8 +268,8 @@ Deno.serve(async (req: Request) => {
   const score = (k: string) => Number(String(a[k].choice).slice(1));
   const low = (k: string) => Number(a[k].confidence) < MIN_CONFIDENCE;
   const uncertain = [
-    ...(low("a1") || low("a2") ? ["team_a"] : []),
-    ...(low("b1") || low("b2") ? ["team_b"] : []),
+    ...(!scoresOnly && (low("a1") || low("a2")) ? ["team_a"] : []),
+    ...(!scoresOnly && (low("b1") || low("b2")) ? ["team_b"] : []),
     ...(low("score_a") ? ["score_a"] : []),
     ...(low("score_b") ? ["score_b"] : []),
   ];

@@ -141,6 +141,11 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T241 UI: draws, shared ranks, no nested scroll, fitting table, less clutter, ended wording, Schedule label
 - [x] T242 Browser tests, phone width check, release on user go-ahead
 
+## Phase 25: Roadmap phase 2 (2026-12-23)
+- [x] T250 Split the page script into `assets/js/` (browser runs identical)
+- [x] T251 Match entry sheet, pairing cards, winner + loser score, save label, rematch / next, add result
+- [x] T252 Browser tests, phone width check, release on user go-ahead
+
 ## Change Log
 - 2026-12-23: Phase 24 released (migrations 30 and 31, function redeployed).
 - 2026-12-23: Phase 23 released (migration 29, df0c565); SQL suites and browser runs pass on the live project.

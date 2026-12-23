@@ -95,7 +95,7 @@ const VOICE_ERRORS = {
   no_speech: "I couldn't hear anything. Check your microphone and try again.",
   rate_limited: "You've used today's voice limit. Enter this match by hand.",
   not_a_result: "That didn't sound like a match result. Try: “Anish Naveen 21, Shreyas Yeshwanth 10”.",
-  no_players: "I couldn't make out the players. Say both teams' names, then each score.",
+  no_players: "I couldn't make out the players. Say both teams' names with their scores, or pick the teams first and say just the scores.",
   ambiguous: 'I heard the same player more than once. Please try again, saying each name clearly.',
   timeout: 'The voice service took too long. Please try again.',
   busy: 'The voice service is busy. Try again in a minute.',

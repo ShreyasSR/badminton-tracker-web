@@ -1,0 +1,369 @@
+$('nav').addEventListener('click', async e => {
+  const b = e.target.closest('[data-tab]'); if (!b) return;
+  tab = b.dataset.tab; armed = '';
+  render();
+  try {
+    if (tab === 'mine') await refresh({mine: true});
+    if (tab === 'live') await refresh();
+    if (tab === 'new') await loadPlayers();
+  } catch (x) {}
+  render();
+});
+
+$('view').addEventListener('input', e => {
+  const t = e.target, k = t.dataset.in;
+  if (t.dataset.bi !== undefined && t.dataset.bf) { const sb = G(t.dataset.g); if (sb.attEdit) sb.attEdit.batches[+t.dataset.bi][t.dataset.bf] = t.value; return; }
+  if (!k) return;
+  const s = G(t.dataset.g || '__new');
+  if (k.startsWith('nu_')) { if (s.nu) s.nu[k.slice(3)] = t.value; return; }
+  s[k] = t.value;
+  if (k === 'end' && t.dataset.g === '__new') s.endTouched = true;
+  if (k === 'start' && !t.dataset.g && !s.endTouched && t.value && !isNaN(new Date(t.value))) {
+    const b = new Date(t.value);
+    s.end = localInput(new Date(b.getTime() + 120 * 60000));
+    const ei = document.querySelector('[data-in="end"][data-g="__new"]');
+    if (ei) { ei.value = s.end; ei.min = localInput(new Date(b.getTime() + 15 * 60000)); ei.max = localInput(new Date(b.getTime() + 210 * 60000)); }
+  }
+  if (k === 'sa' || k === 'sb') {
+    if (+t.value > 30) { t.value = '30'; s[k] = '30'; }
+    const over = reachedEnd(+s.sa || 0, +s.sb || 0);
+    if (over && s.mstatus !== 'completed') { s.mstatus = 'completed'; s.auto = true; paintSeg(t.dataset.g); }
+    else if (!over && s.auto && s.mstatus === 'completed') { s.mstatus = 'live'; s.auto = false; paintSeg(t.dataset.g); }
+    paintSave(t.dataset.g);
+    return;
+  }
+  if (k === 'q') { const box = document.querySelector(`[data-res="${t.dataset.g}"]`); if (box) box.innerHTML = resultsHtml(t.dataset.g); }
+  if (k === 'fq') { const box = document.querySelector(`[data-fres="${t.dataset.g}"]`); if (box) box.innerHTML = filterListHtml(t.dataset.g); }
+});
+$('view').addEventListener('keydown', e => {
+  if (e.target.dataset && e.target.dataset.in === 'rtitle') {
+    if (e.key === 'Enter') { e.preventDefault(); saveRename(e.target.dataset.g); return; }
+    if (e.key === 'Escape') { const s = G(e.target.dataset.g); s.rn = false; s.rerr = ''; render(); return; }
+  }
+  if (e.key === 'Enter' && e.target.dataset && e.target.dataset.in === 'q') {
+    e.preventDefault();
+    const id = e.target.dataset.g, first = searchResults(id)[0];
+    if (first) { const s = G(id); s.pick[first.id] = true; s.q = ''; focusQ = id; render(); }
+  }
+});
+$('view').addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.pre) {
+    const id = e.target.dataset.pre, s = G(id), p = sessionById(id);
+    const mine = e.target.dataset.kind === 'mine';
+    (mine ? setMine : setPreselect)(e.target.checked);
+    const sel = p && e.target.checked ? startSelection(p, false) : {};
+    if (Object.keys(sel).length) { s.sel = sel; s.win = null; s.err = ''; }
+    render(); return;
+  }
+  if (e.target.dataset && e.target.dataset.chk === 'open') {
+    const sb = G(e.target.dataset.g);
+    if (sb.attEdit) { const b = sb.attEdit.batches[+e.target.dataset.bi]; b.open = e.target.checked; if (b.open) b.end = ''; render(); }
+    return;
+  }
+  const k = e.target.dataset && e.target.dataset.in;
+  if (k && k.startsWith('nu_')) { const s = G(e.target.dataset.g); if (s.nu) s.nu[k.slice(3)] = e.target.value; return; }
+  if (e.target.dataset && e.target.dataset.act === 'tsched') {
+    const s = G('__new'); s.sched = e.target.checked;
+    if (s.sched && !s.start) { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); s.start = localInput(d); }
+    if (!s.endTouched) s.end = '';
+    render();
+  }
+});
+
+$('view').addEventListener('click', async e => {
+  const pc = e.target.closest('.pcard');
+  if (pc && !e.target.closest('[data-act]')) { pc.classList.toggle('open'); return; }
+  const b = e.target.closest('[data-act]'); if (!b || b.dataset.act === 'tsched') return;
+  const act = b.dataset.act, id = b.dataset.g, u = b.dataset.u, m = b.dataset.m;
+  const key = act + ':' + (m || id || '');
+  if (armed && armed !== key) armed = '';
+  const confirm2 = () => { if (armed === key) { armed = ''; return true; } armed = key; render(); return false; };
+  const s = id ? G(id) : null;
+  const p = id && id !== '__new' ? sessionById(id) : null;
+
+  if (act === 'rn_open') { Object.assign(s, {rn: true, rtitle: p.session.title, rerr: ''}); focusR = id; render(); return; }
+  if (act === 'rn_cancel') { s.rn = false; s.rerr = ''; render(); return; }
+  if (act === 'rn_save') { await saveRename(id); return; }
+  if (act === 'wmode') {
+    const n = G('__new'), w2 = b.dataset.w;
+    n.sched = w2 === 'later'; n.past = w2 === 'past';
+    if (w2 === 'later') { const d = new Date(Date.now() + 36e5); d.setMinutes(0, 0, 0); n.start = localInput(d); }
+    else if (w2 === 'past') { const d = new Date(Date.now() - 3 * 36e5); d.setMinutes(0, 0, 0); n.start = localInput(d); }
+    else n.start = '';
+    if (!n.endTouched) n.end = '';
+    render(); return;
+  }
+  if (act === 'logout') { voiceReset(); delete ui['__pw']; att = {}; sigAtt = ''; await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
+  if (act === 'toggle') {
+    const cur = s.exp !== undefined ? s.exp : b.dataset.where === 'live'; s.exp = !cur; render();
+    if (s.exp && p && isAdminOf(p) && !att[id]) { await loadAtt(id); render(); }
+    return;
+  }
+  if (act === 'cancel') { if (vs && vs.gid === id) voiceReset(); s.mode = null; s.err = ''; s.vnote = null; s.vuse = ''; render(); return; }
+  if (act === 'mvoice') { if (vs && vs.gid === id && vs.phase === 'rec') await finishVoice(id); else if (!vs) await startVoice(id); return; }
+
+  if (act === 'add') { openMatchForm(p, s); render(); return; }
+  if (act === 'mnext') { openMatchForm(p, s, {next: true}); render(); return; }
+  if (act === 'savedx') { s.saved = null; render(); return; }
+  if (act === 'mresult') {
+    const mm = p.matches.find(x => x.id === m);
+    openMatchForm(p, s, {sel: selOf(mm.team_a.filter(x => x.user_id), mm.team_b.filter(x => x.user_id))});
+    s.editMatch = m; render(); return;
+  }
+  if (act === 'mpair') { const [x, y] = pairings(pickablePlayers(p, s))[+b.dataset.n]; Object.assign(s, {sel: selOf(x, y), err: '', win: null, chips: false}); render(); return; }
+  if (act === 'mchips') { s.chips = !s.chips; render(); return; }
+  if (act === 'mrem') { delete s.sel[u]; s.win = null; s.err = ''; render(); return; }
+  if (act === 'mwin') {
+    s.win = b.dataset.side; s.err = '';
+    const loser = s.win === 'a' ? s.sb : s.sa, t = targetOf(id);
+    const l = loser !== '' && +loser < winnerScore(+loser, t) ? +loser : null;
+    [s.sa, s.sb] = l === null ? (s.win === 'a' ? [String(t), ''] : ['', String(t)])
+      : (s.win === 'a' ? [String(winnerScore(l, t)), String(l)] : [String(l), String(winnerScore(l, t))]);
+    render(); return;
+  }
+  if (act === 'mloser') {
+    const l = +b.dataset.n, w = winnerScore(l, targetOf(id));
+    [s.sa, s.sb] = s.win === 'a' ? [String(w), String(l)] : [String(l), String(w)];
+    s.err = ''; render(); return;
+  }
+  if (act === 'mtarget') {
+    setTarget(id, +b.dataset.n);
+    const loser = s.win === 'a' ? s.sb : s.sa;
+    if (loser !== '') { const w = String(winnerScore(+loser, +b.dataset.n)); if (s.win === 'a') s.sa = w; else s.sb = w; }
+    else if (s.win === 'a') s.sa = b.dataset.n; else s.sb = b.dataset.n;
+    s.more = false; render(); return;
+  }
+  if (act === 'mmore') { s.more = !s.more; render(); return; }
+  if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
+  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: '', vnote: null, vuse: ''}); render(); return; }
+  if (act === 'mrepeat' || act === 'mlast') {
+    const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
+    if (!src) return;
+    const sel = {};
+    src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
+    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null, vuse: '', win: null, saved: null, chips: false});
+    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: '', vnote: null, vuse: '', win: null, chips: false});
+    render();
+    if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+    return;
+  }
+  if (act === 'editm') {
+    const mm = p.matches.find(x => x.id === m);
+    const sel = {}; mm.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); mm.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
+    Object.assign(s, {win: null, saved: null, chips: false, mode: 'match', editMatch: m, sel, sa: String(mm.score_a), sb: String(mm.score_b), err: '', mstatus: mm.status || 'completed', auto: false, keep: Object.keys(sel)}); render(); return;
+  }
+  if (act === 'pick') {
+    const c = s.sel[u], count = k => Object.values(s.sel).filter(v => v === k).length;
+    if (!c) { if (count('A') < 2) s.sel[u] = 'A'; else if (count('B') < 2) s.sel[u] = 'B'; else return; }
+    else if (count(c === 'A' ? 'B' : 'A') < 2) s.sel[u] = c === 'A' ? 'B' : 'A';
+    s.win = null; s.chips = true; render(); return;
+  }
+  if (act === 'savematch') {
+    s.vnote = null; s.vuse = '';
+    const a = Object.keys(s.sel).filter(k => s.sel[k] === 'A'), bb = Object.keys(s.sel).filter(k => s.sel[k] === 'B');
+    const bad2 = a.length < 1 ? 'Team A needs at least one player.' : bb.length < 1 ? 'Team B needs at least one player. Tap a name in Team A to move them to Team B.' : a.length > 2 ? 'Team A can have at most 2 players.' : bb.length > 2 ? 'Team B can have at most 2 players.' : '';
+    if (bad2) { s.err = bad2; render(); scrollErr(id); return; }
+    const st = canChooseState(p, s) ? s.mstatus : 'completed';
+    let sa = s.sa === '' ? 0 : +s.sa, sb = s.sb === '' ? 0 : +s.sb;
+    if (st === 'scheduled') { sa = 0; sb = 0; }
+    const bad = !Number.isInteger(sa) || !Number.isInteger(sb) || sa < 0 || sb < 0 || sa > 30 || sb > 30 || (st === 'completed' && (s.sa === '' || s.sb === '' || (sa === 0 && sb === 0)));
+    if (bad) { s.err = INPUT_FIELDS.scores; render(); scrollErr(id); return; }
+    const before = new Set(p.matches.map(x => x.id)), editing = !!s.editMatch;
+    await run(id, async () => {
+      if (s.editMatch) await rpc('edit_match', {p_match_id: s.editMatch, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
+      else await rpc('add_match', {p_session_id: id, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
+      Object.assign(s, {mode: null, editMatch: null, sel: {}, sa: '', sb: '', auto: false, win: null});
+    });
+    const made = !s.err && !editing && sessionById(id) && sessionById(id).matches.find(x => !before.has(x.id));
+    if (made) { s.saved = made.id; render(); }
+    return;
+  }
+  if (act === 'mstart') { await run(id, () => rpc('set_match_status', {p_match_id: m, p_status: 'live', p_expected_version: ver(id)})); return; }
+  if (act === 'mcomplete') {
+    const mm = p.matches.find(x => x.id === m);
+    if (mm.score_a === mm.score_b) { s.err = 'Scores must be different to complete the match.'; render(); return; }
+    await run(id, () => rpc('set_match_status', {p_match_id: m, p_status: 'completed', p_expected_version: ver(id)})); return;
+  }
+  if (act === 'sinc' || act === 'sdec') {
+    const mm = p.matches.find(x => x.id === m), side = b.dataset.side, key = side === 'a' ? 'score_a' : 'score_b';
+    const d = act === 'sinc' ? 1 : -1, old = mm[key], nv = Math.max(0, Math.min(30, old + d));
+    if (nv === old) return;
+    mm[key] = nv; paintScore(mm);
+    try {
+      const r = await rpc('adjust_score', {p_match_id: m, p_side: side, p_delta: d});
+      mm.score_a = r.score_a; mm.score_b = r.score_b; paintScore(mm); s.err = '';
+    } catch (x) {
+      mm[key] = old; paintScore(mm); s.err = x.message;
+      if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; }
+      else { try { await refresh({mine: true}); } catch (y) {} }
+      render();
+    }
+    return;
+  }
+  if (act === 'delm') { if (!confirm2()) return; await run(id, () => rpc('delete_match', {p_match_id: m, p_expected_version: ver(id)})); return; }
+
+  if (act === 'edit') {
+    await loadPlayers();
+    s.mode = 'edit'; s.title = p.session.title; s.pick = {}; s.q = ''; s.err = '';
+    s.end = s.endOrig = localInput(new Date(p.session.ends_at));
+    p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
+    render(); return;
+  }
+  if (act === 'padd') { s.pick[u] = true; s.q = ''; focusQ = id; render(); return; }
+  if (act === 'prem') { delete s.pick[u]; render(); return; }
+  if (act === 'nuopen') {
+    const q = s.q.trim();
+    try { if (me.role === 'super_admin' || can(me, 'edit_users')) roleNames = (await rpc('list_roles')).map(r => r.name); } catch (x) { roleNames = ['player']; }
+    if (!roleNames.length) roleNames = ['player'];
+    let slug = q.toLowerCase().replace(/[^a-z0-9_.-]+/g, '').slice(0, 24);
+    if (slug.length < 3) slug = '';
+    s.nu = {name: q, username: slug, pass: '', role: 'player', err: ''};
+    render(); return;
+  }
+  if (act === 'nucancel') { s.nu = null; render(); return; }
+  if (act === 'nusave') {
+    const n = s.nu;
+    try {
+      const nu = await rpc('create_user', {p_username: n.username.trim(), p_display_name: n.name.trim(), p_passcode: n.pass, p_role: n.role});
+      players.push({id: nu.id, display_name: nu.display_name, username: nu.username});
+      s.pick[nu.id] = true; s.nu = null; s.q = ''; focusQ = id;
+    } catch (x) {
+      n.err = x.message;
+      if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; }
+    }
+    render(); return;
+  }
+  if (act === 'savesession') {
+    await run(id, async () => {
+      let v = ver(id);
+      const ids = Object.keys(s.pick).filter(k => s.pick[k]);
+      const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
+      const endChanged = s.end && s.end !== s.endOrig;
+      if (s.title.trim() !== p.session.title || endChanged) {
+        const a2 = {p_session_id: id, p_title: s.title, p_expected_version: v};
+        if (endChanged) {
+          const d = new Date(s.end);
+          if (isNaN(d)) throw new AppError('invalid_input', 'ends_at');
+          a2.p_ends_at = d.toISOString();
+        }
+        const r = await rpc('update_session', a2); v = r.session.version;
+      }
+      if ([...ids].sort().join() !== cur) await rpc('set_session_players', {p_session_id: id, p_player_ids: ids, p_expected_version: v});
+      s.mode = null;
+    });
+    return;
+  }
+  if (act === 'close') { if (!confirm2()) return; await run(id, () => rpc('close_session', {p_session_id: id, p_expected_version: ver(id)})); return; }
+  if (act === 'reopen') { if (!confirm2()) return; await run(id, () => rpc('reopen_session', {p_session_id: id, p_expected_version: ver(id)})); return; }
+  if (act === 'delsession') { if (!confirm2()) return; await run(id, () => rpc('delete_session', {p_session_id: id})); return; }
+
+  if (act === 'attopen') { s.attOpen = !s.attOpen; render(); return; }
+  if (act === 'nsh' || act === 'nsu') {
+    try { att[id] = await rpc('mark_no_show', {p_session_id: id, p_user_ids: [u], p_value: act === 'nsh'}); s.err = ''; await refresh({mine: true}); }
+    catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
+    render(); return;
+  }
+  if (act === 'cin' || act === 'cout' || act === 'ciall') {
+    const ids = act === 'ciall' ? att[id].players.filter(x => !x.checked_in && x.user_id).map(x => x.user_id) : [u];
+    try { att[id] = await rpc(act === 'cout' ? 'check_out' : 'check_in', {p_session_id: id, p_user_ids: ids}); s.err = ''; await refresh({mine: true}); }
+    catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
+    render(); return;
+  }
+  if (act === 'attedit') {
+    const pl = att[id].players.find(x => x.user_id === u);
+    s.attEdit = {uid: u, name: pl.name, err: '', batches: pl.batches.map(x => ({start: localInput(new Date(x.start)), end: x.end ? localInput(new Date(x.end)) : '', open: !x.end}))};
+    render(); return;
+  }
+  if (act === 'attcancel') { s.attEdit = null; render(); return; }
+  if (act === 'batchadd') { s.attEdit.batches.push({start: localInput(new Date()), end: '', open: true}); render(); return; }
+  if (act === 'batchrm') { s.attEdit.batches.splice(+b.dataset.bi, 1); render(); return; }
+  if (act === 'attsave') {
+    const e2 = s.attEdit; e2.err = '';
+    let batches;
+    try {
+      batches = e2.batches.map(x => {
+        const st = new Date(x.start); if (!x.start || isNaN(st)) throw new Error('start');
+        let en = null; if (!x.open) { en = new Date(x.end); if (!x.end || isNaN(en)) throw new Error('end'); }
+        return {start: st.toISOString(), end: en ? en.toISOString() : null};
+      });
+    } catch (x) { e2.err = INPUT_FIELDS.batches; render(); return; }
+    try { att[id] = await rpc('save_presence', {p_session_id: id, p_user_id: e2.uid, p_batches: batches}); s.attEdit = null; }
+    catch (x) { e2.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
+    render(); return;
+  }
+
+  if (act === 'fopen') { s.fo = !s.fo; render(); return; }
+  if (act === 'fpane') { s.fp = b.dataset.pane; s.fq = ''; render(); return; }
+  if (act === 'fsel') { s.f = {k: s.fp, key: b.dataset.key, label: b.dataset.label}; s.fo = false; render(); return; }
+  if (act === 'fclear') { s.f = null; render(); return; }
+
+  if (act === 'hist') {
+    if (s.mode === 'history' && !s.mfilter) { s.mode = null; render(); return; }
+    Object.assign(s, {mode: 'history', hist: null, ver: null, mfilter: null, err: ''}); render();
+    try { s.hist = await rpc('get_session_history', {p_session_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
+    render(); return;
+  }
+  if (act === 'mhist' || act === 'hall') {
+    Object.assign(s, {mode: 'history', hist: null, ver: null, mfilter: act === 'mhist' ? m : null, err: ''}); render();
+    try { s.hist = await rpc('get_session_history', {p_session_id: id}); } catch (x) { s.err = x.message; s.mode = null; }
+    render(); return;
+  }
+  if (act === 'hview') {
+    try { s.ver = await rpc('get_session_version', {p_session_id: id, p_version: +b.dataset.v}); s.err = ''; } catch (x) { s.err = x.message; }
+    render(); return;
+  }
+  if (act === 'hclose') { s.ver = null; render(); return; }
+
+  if (act === 'create') {
+    const n = G('__new'), ids = Object.keys(n.pick).filter(k => n.pick[k]);
+    if (ids.length < 2) { n.err = INPUT_FIELDS.players; render(); return; }
+    const args = {p_title: n.title, p_player_ids: ids};
+    if (n.sched) {
+      const d = new Date(n.start);
+      if (!n.start || isNaN(d) || d < Date.now() - 60000 || d > Date.now() + 7 * 864e5) { n.err = INPUT_FIELDS.starts_at; render(); return; }
+      args.p_starts_at = d.toISOString();
+    }
+    if (n.past) {
+      const d = new Date(n.start);
+      if (!n.start || isNaN(d) || d > Date.now() - 5 * 60000 || d < Date.now() - 365 * 864e5) { n.err = INPUT_FIELDS.starts_at_past; render(); return; }
+      args.p_starts_at = d.toISOString();
+    }
+    const base2 = (n.sched || n.past) ? new Date(n.start) : new Date();
+    const endD = new Date(n.end);
+    if (!n.end || isNaN(endD) || endD < new Date(base2.getTime() + 14.9 * 60000) || endD > new Date(base2.getTime() + 210.1 * 60000)) { n.err = INPUT_FIELDS.ends_at; render(); return; }
+    args.p_ends_at = endD.toISOString();
+    n.err = ''; busy = true;
+    try {
+      const made = await rpc('create_session', args);
+      const wasPast = !!made.session.backdated;
+      Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
+      if (wasPast) { G(made.session.id).exp = true; tab = 'mine'; } else tab = 'live';
+      await refresh({mine: true});
+    } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
+    busy = false; render(); return;
+  }
+});
+
+// ---------- polling ----------
+function canRerender() {
+  if (tab !== 'live' && tab !== 'mine') return false;
+  const a = document.activeElement;
+  if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return false;
+  return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit' || s.fo || s.attEdit || s.rn);
+}
+async function poll() {
+  if (document.hidden || busy) return;
+  try {
+    const changed = await refresh({mine: tab === 'mine'});
+    if (changed && canRerender()) render(); else setStatus();
+  } catch (e) { setStatus('Offline – retrying…'); }
+}
+
+(async () => {
+  me = await whoami();
+  render();
+  try { await refresh({mine: !!me}); } catch (e) { setStatus('Could not reach the server.'); }
+  render();
+  setInterval(poll, REFRESH_MS);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+})();

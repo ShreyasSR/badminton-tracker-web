@@ -216,6 +216,18 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-073**: Session content has no boxes that scroll inside the page (pickers and search results still may). The standings table fits a 360 px screen; names wrap instead of being cut. For admins, time present, matches played and fair share appear in Attendance.
 - **FR-074**: No badge on closed or ended sessions; no "updated" line unless a refresh fails or is running. For an ended session the button reads "Add missed match" and the form is titled "Add a missed match" and Attendance counts "N attended".
 - **FR-075**: The match state control reads Schedule / Live / Completed, and the button reads "Schedule match" when Schedule is selected.
+- **FR-076**: The page script is split by concern in `assets/js/` (state, pickers, views, entry, voice, actions, events); no build step.
+- **FR-077**: Add / edit match is a full-screen sheet with a close button. State defaults to Completed; Live and Schedule stay available.
+- **FR-078**: With exactly four listed players the three doubles line-ups are one-tap cards; nothing is preselected unless FR-083 is on. Otherwise, and under "Singles or swap sides", a tap fills Team A (two places), then Team B; tapping again moves A to B, then removes.
+- **FR-079**: A result can be entered by tapping the winning team and then the loser's score. The winner's score is the target (21, 15 or 11, remembered per session on that device) or loser + 2, capped at 30. Both score boxes carry the team names and colours and stay editable for draws, cut-off matches and unusual scores.
+- **FR-080**: The save button names the result ("Save 21–17") and is dimmed until teams and scores are valid; tapping it then says what is missing.
+- **FR-081**: After a new match is saved, the session shows Rematch (same teams) and Next match (with four players, the next line-up). Scheduled matches gain "Add result".
+- **FR-082**: Voice entry is a labelled "Say the score" button. Admins see "due" on players at least half a match behind their fair share.
+- **FR-083**: A per-device option "Pre-select last line-up" (off by default) appears when at most four players are listed (see FR-087 for more). When on, a new match starts with the last match's teams, and Next match starts with the following line-up. When off, neither preselects anything. Rematch and Add result always carry the teams of their match.
+- **FR-084**: Names appear once. A tapped player leaves the list and becomes a pill in Team A (two places), then Team B, inside that team's score box; the "Team A / Team B" label shows only while the box is empty. Each pill contains its own ✕ to remove; tapping the name switches sides. A team never holds more than two: with both full the remaining players are inactive. With four players the line-up cards show while nothing is selected. A "Mark winner" button in each box picks the winner and reads "Winner ✓" on the chosen one.
+- **FR-087**: With more than four listed players the form offers "Pre-select my last match" (off by default, per device): it selects the teams of the signed-in user's most recent match in the session, on ticking and on opening a new match. It is disabled, with the reason, if there is no such match or one of its players is not listed.
+- **FR-085**: Live and Schedule are offered only while the session is running and the match is not completed. For ended, closed and back-dated sessions, and when editing a completed match, the result is Completed; "Start" is hidden on scheduled matches of an ended session.
+- **FR-086**: Voice sends the teams already selected. If the speaker says only scores, those teams are kept and the first score goes to Team A, the second to Team B. Named players still take precedence. With no teams selected and no names, the answer is `no_players` and says to pick teams or say names.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -318,6 +330,9 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-23: Selected players move into the team boxes; "Pre-select my last match" for more than four players (FR-084, FR-087).
+- 2026-12-23: Match entry feedback: no preselection by default, names shown once, Completed only for finished play, scores-only voice (FR-083 to FR-086).
+- 2026-12-23: Roadmap phase 2: script split and faster match entry (FR-076 to FR-082).
 - 2026-12-23: Roadmap phase 1 (FR-070 to FR-075). Supersedes the 0–50 score limit and the need for unequal scores.
 - 2026-12-23: Game renamed to session everywhere (FR-069); redesign roadmap recorded. Older entries below keep the wording of their time.
 - 2026-12-22: Voice privacy alternatives recorded in research D11 (not adopted).
