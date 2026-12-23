@@ -233,6 +233,10 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-090**: A separate "Your stats" screen, opened by a graph icon beside the account button, shows the signed-in player only, from `my_stats` (all completed matches, no other user can be asked for): played, won, lost, drawn, win rate, point difference, last 10 results, current and best winning streak, partners and opponents with records. "Best partner" and "Toughest opponent" need at least 3 matches together; otherwise they are not named.
 - **FR-091**: Your stats has top filters All, 1v1, 2v1 (either side had two) and 2v2; every figure and table on the screen follows the filter.
 - **FR-092**: Partner and opponent tables hold at most 10 rows with 5 shown; "Show N more" expands the table in place and "Show less" folds it. No list on a page traps the swipe: page content has no boxes that block scroll chaining (the full-screen match sheet does, so the page behind stays still). The P, W and Win% headings sort; a new column starts descending and tapping it again flips it. The default is P descending. Ties: more played, then more won, then name. For each filter and table `my_stats` sends the union of the top 10 of all six orderings, each player once; the page sorts that set.
+- **FR-093**: The page fetches only what the current screen shows. Every minute it refreshes the Live tab (and on My sessions only while a listed session is still open for entries); My sessions and Your stats are otherwise loaded when opened, reused, and reloaded after a change, after 5 minutes, or when their tab is tapped again. New session and Account do not poll. Attendance is fetched only for running sessions that are open on the current screen.
+- **FR-094**: After adding, editing, deleting or changing the state of a match, or renaming, the page uses the session returned by that call and does not reload the lists.
+- **FR-095**: My sessions shows the 10 most recent finished sessions; "View more" loads the next 10. `my_sessions(p_token, p_limit default 10, p_offset default 0)` leaves out running and upcoming sessions (they are on Live) and orders by start time, newest first.
+- **FR-096**: Tests run against a local Supabase stack (`tests/local/`), never the hosted project.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -335,6 +339,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-23: Fewer database reads, paginated My sessions, local test database (FR-093 to FR-096).
 - 2026-12-23: Card result drops the partner, labels net points, and shows the winner's wins out of matches played (FR-088).
 - 2026-12-23: Stats tables use Show more instead of scrolling inside the page; scroll chaining restored (FR-092).
 - 2026-12-23: Stats filters by format and sortable top-10 tables (FR-091, FR-092).

@@ -63,3 +63,15 @@ Admins can record a result ("Anish Naveen 21, Shreyas Yeshwanth 10") in **Add ma
   ```
 - Logs: Supabase dashboard → Edge Functions → voice-match → Logs (outcome code, time and token count only; no audio or names).
 - Experiments: `tts/` has the notebook used to design the questions.
+
+## Running tests locally (never against the live project)
+Needs Docker. All tests run against a throwaway Supabase on your machine.
+```bash
+supabase start                      # first run applies every migration to an empty database
+supabase migration up --local       # later: apply new migrations
+C=$(docker ps --format '{{.Names}}' | grep supabase_db)
+for f in sessions reads users auth origin; do docker exec -i $C psql -U postgres -v ON_ERROR_STOP=1 < db/tests_$f.sql 2>&1 | grep -o TESTS_PASSED; done
+tests/local/run.sh <folder with browser tests> e2e2 e2e4   # the page is pointed at the local stack
+supabase stop
+```
+`tests/local/use-local.js` rewrites the project URL and key and throws if a test tries to reach a hosted project.

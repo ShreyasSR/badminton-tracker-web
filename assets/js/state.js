@@ -1,5 +1,8 @@
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
+const PAGE = 10, FRESH_MS = 5 * 60000;
+// My sessions and stats are reused until something changes, they age out, or their tab is tapped again.
+let mineAt = 0, statsAt = 0, mineMore = false, mineWanted = PAGE, sigIds = '';
 let roleNames = ['player'];
 let att = {}, sigAtt = '';
 let myStats = null;
@@ -49,35 +52,63 @@ const ranks = rows => rows.reduce((out, r, i) => out.concat(i && sameRecord(r, r
 const isMe = x => !!me && (x.user_id ? x.user_id === me.id : x.name === me.display_name);
 
 // ---------- data ----------
-async function refresh({mine = false} = {}) {
-  let pub;
-  try { pub = await rpc('get_live_sessions', {p_token: token()}, {auth: false}); }
-  catch (e) {
-    if (e.code !== 'unauthenticated') throw e;
-    me = null;
-    pub = await rpc('get_live_sessions', {p_token: null}, {auth: false});
+const invalidate = () => { mineAt = statsAt = 0; };
+const stale = at => !at || Date.now() - at > FRESH_MS;
+const isExpanded = (p, where) => { const e = ui[p.session.id] && ui[p.session.id].exp; return e !== undefined ? e : where === 'live'; };
+// Fetch what the current screen shows. changed: something was written, so cached lists are out of date.
+async function refresh({changed = false, force = false, att: withAtt = true} = {}) {
+  let dirty = false;
+  if (changed) invalidate();
+  if (changed || force || tab === 'live' || !sigLive) {
+    let pub;
+    try { pub = await rpc('get_live_sessions', {p_token: token()}, {auth: false}); }
+    catch (e) {
+      if (e.code !== 'unauthenticated') throw e;
+      me = null;
+      pub = await rpc('get_live_sessions', {p_token: null}, {auth: false});
+    }
+    const nl = JSON.stringify(pub);
+    if (nl !== sigLive) { sigLive = nl; live = pub; dirty = true; }
+    // a session that left the live list now belongs to My sessions and the stats
+    const ids = pub.map(p => p.session.id).join();
+    if (sigIds && ids !== sigIds) invalidate();
+    sigIds = ids;
   }
-  let changed = false;
-  const nl = JSON.stringify(pub);
-  if (nl !== sigLive) { sigLive = nl; live = pub; changed = true; }
-  if (mine && me) {
-    const m = await rpc('my_sessions');
-    const nm = JSON.stringify(m);
-    if (nm !== sigMine) { sigMine = nm; mineList = m; changed = true; }
-    let t = null; try { t = await rpc('my_stats'); } catch (e) { if (e.code === 'unauthenticated') throw e; }
-    if (JSON.stringify(t) !== JSON.stringify(myStats)) { myStats = t; changed = true; }
+  if (!me) { mineList = []; sigMine = ''; att = {}; myStats = null; mineMore = false; mineWanted = PAGE; invalidate(); }
+  if (me && tab === 'mine' && (force || stale(mineAt) || mineList.some(p => p.session.is_live))) {
+    const m = await rpc('my_sessions', {p_limit: mineWanted + 1, p_offset: 0});
+    mineMore = m.length > mineWanted; mineAt = Date.now();
+    const list = m.slice(0, mineWanted), nm = JSON.stringify(list);
+    if (nm !== sigMine) { sigMine = nm; mineList = list; dirty = true; }
   }
-  if (!me) { mineList = []; sigMine = ''; att = {}; myStats = null; }
-  if (me) {
-    const cur = [...live, ...mineList].filter(p => p.session.is_live && isAdminOf(p)).map(p => p.session.id);
-    const ids = [...new Set(cur)];
-    await Promise.all(ids.map(loadAtt));
-    Object.keys(att).forEach(k => { if (!ids.includes(k) && !(ui[k] && ui[k].exp)) delete att[k]; });
+  if (me && tab === 'stats' && (force || stale(statsAt))) {
+    let t = null; try { t = await rpc('my_stats'); statsAt = Date.now(); } catch (e) { if (e.code === 'unauthenticated') throw e; }
+    if (JSON.stringify(t) !== JSON.stringify(myStats)) { myStats = t; dirty = true; }
+  }
+  if (me && withAtt) {
+    const shown = tab === 'live' ? live : tab === 'mine' ? mineList : [];
+    await Promise.all(shown.filter(p => p.session.is_live && isAdminOf(p) && isExpanded(p, tab)).map(p => loadAtt(p.session.id)));
+    Object.keys(att).forEach(k => { const p = sessionById(k); if (!p || (!p.session.is_live && !(ui[k] && ui[k].exp))) delete att[k]; });
     const na = JSON.stringify(att, (k, v) => k === 'as_of' ? undefined : v);
-    if (na !== sigAtt) { sigAtt = na; changed = true; }
+    if (na !== sigAtt) { sigAtt = na; dirty = true; }
   }
   lastOk = new Date();
-  return changed;
+  return dirty;
+}
+// "View more": only the next page is fetched and added.
+async function loadMore() {
+  const m = await rpc('my_sessions', {p_limit: PAGE + 1, p_offset: mineList.length});
+  mineMore = m.length > PAGE;
+  mineList = [...mineList, ...m.slice(0, PAGE).filter(p => !mineList.some(q => q.session.id === p.session.id))];
+  mineWanted = Math.max(PAGE, mineList.length); sigMine = JSON.stringify(mineList);
+}
+// A match or title change returns the whole session: use it instead of reading the lists again.
+async function applySession(p) {
+  const id = p.session.id, swap = list => list.map(x => x.session.id === id ? p : x);
+  live = swap(live); mineList = swap(mineList); sigLive = JSON.stringify(live); sigMine = JSON.stringify(mineList);
+  statsAt = 0;
+  if (p.session.is_live && isAdminOf(p)) await loadAtt(id); else if (att[id]) await loadAtt(id);
+  lastOk = new Date();
 }
 async function loadAtt(id) {
   try { att[id] = await rpc('get_attendance', {p_session_id: id}); }

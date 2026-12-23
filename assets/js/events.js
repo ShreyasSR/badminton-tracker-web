@@ -1,10 +1,10 @@
 $('nav').addEventListener('click', async e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
+  const again = tab === b.dataset.tab;   // tapping the open tab reloads it
   tab = b.dataset.tab; armed = '';
   render();
   try {
-    if (tab === 'mine' || tab === 'stats') await refresh({mine: true});
-    if (tab === 'live') await refresh();
+    if (tab === 'live' || tab === 'mine' || tab === 'stats') await refresh({force: again});
     if (tab === 'new') await loadPlayers();
   } catch (x) {}
   render();
@@ -93,6 +93,11 @@ $('view').addEventListener('click', async e => {
     if (!n.endTouched) n.end = '';
     render(); return;
   }
+  if (act === 'vmore') {
+    busy = true;
+    try { await loadMore(); s.err = ''; } catch (x) { setStatus(x.message); }
+    busy = false; render(); return;
+  }
   if (act === 'sfmt') { statsFmt = b.dataset.f; render(); return; }
   if (act === 'smore') { statsMore[b.dataset.t] = !statsMore[b.dataset.t]; render(); return; }
   if (act === 'ssort') {
@@ -177,9 +182,11 @@ $('view').addEventListener('click', async e => {
     if (bad) { s.err = INPUT_FIELDS.scores; render(); scrollErr(id); return; }
     const before = new Set(p.matches.map(x => x.id)), editing = !!s.editMatch;
     await run(id, async () => {
-      if (s.editMatch) await rpc('edit_match', {p_match_id: s.editMatch, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
-      else await rpc('add_match', {p_session_id: id, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
+      let out;
+      if (s.editMatch) out = await rpc('edit_match', {p_match_id: s.editMatch, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
+      else out = await rpc('add_match', {p_session_id: id, p_team_a: a, p_team_b: bb, p_score_a: sa, p_score_b: sb, p_expected_version: ver(id), p_status: st});
       Object.assign(s, {mode: null, editMatch: null, sel: {}, sa: '', sb: '', auto: false, win: null});
+      return out;
     });
     const made = !s.err && !editing && sessionById(id) && sessionById(id).matches.find(x => !before.has(x.id));
     if (made) { s.saved = made.id; render(); }
@@ -202,7 +209,7 @@ $('view').addEventListener('click', async e => {
     } catch (x) {
       mm[key] = old; paintScore(mm); s.err = x.message;
       if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; }
-      else { try { await refresh({mine: true}); } catch (y) {} }
+      else { try { await refresh({changed: true}); } catch (y) {} }
       render();
     }
     return;
@@ -266,13 +273,13 @@ $('view').addEventListener('click', async e => {
 
   if (act === 'attopen') { s.attOpen = !s.attOpen; render(); return; }
   if (act === 'nsh' || act === 'nsu') {
-    try { att[id] = await rpc('mark_no_show', {p_session_id: id, p_user_ids: [u], p_value: act === 'nsh'}); s.err = ''; await refresh({mine: true}); }
+    try { att[id] = await rpc('mark_no_show', {p_session_id: id, p_user_ids: [u], p_value: act === 'nsh'}); s.err = ''; await refresh({changed: true, att: false}); }
     catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
     render(); return;
   }
   if (act === 'cin' || act === 'cout' || act === 'ciall') {
     const ids = act === 'ciall' ? att[id].players.filter(x => !x.checked_in && x.user_id).map(x => x.user_id) : [u];
-    try { att[id] = await rpc(act === 'cout' ? 'check_out' : 'check_in', {p_session_id: id, p_user_ids: ids}); s.err = ''; await refresh({mine: true}); }
+    try { att[id] = await rpc(act === 'cout' ? 'check_out' : 'check_in', {p_session_id: id, p_user_ids: ids}); s.err = ''; await refresh({changed: true, att: false}); }
     catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
     render(); return;
   }
@@ -345,7 +352,7 @@ $('view').addEventListener('click', async e => {
       const wasPast = !!made.session.backdated;
       Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
       if (wasPast) { G(made.session.id).exp = true; tab = 'mine'; } else tab = 'live';
-      await refresh({mine: true});
+      await refresh({changed: true});
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
     busy = false; render(); return;
   }
@@ -353,15 +360,15 @@ $('view').addEventListener('click', async e => {
 
 // ---------- polling ----------
 function canRerender() {
-  if (tab !== 'live' && tab !== 'mine') return false;
+  if (tab !== 'live' && tab !== 'mine' && tab !== 'stats') return false;
   const a = document.activeElement;
   if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return false;
   return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit' || s.fo || s.attEdit || s.rn);
 }
 async function poll() {
-  if (document.hidden || busy) return;
+  if (document.hidden || busy || (tab !== 'live' && tab !== 'mine' && tab !== 'stats')) return;
   try {
-    const changed = await refresh({mine: tab === 'mine' || tab === 'stats'});
+    const changed = await refresh();
     if (changed && canRerender()) render(); else setStatus();
   } catch (e) { setStatus('Offline – retrying…'); }
 }
@@ -369,7 +376,7 @@ async function poll() {
 (async () => {
   me = await whoami();
   render();
-  try { await refresh({mine: !!me}); } catch (e) { setStatus('Could not reach the server.'); }
+  try { await refresh(); } catch (e) { setStatus('Could not reach the server.'); }
   render();
   setInterval(poll, REFRESH_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

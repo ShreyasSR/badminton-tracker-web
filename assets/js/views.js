@@ -242,8 +242,8 @@ function renderLive() {
 }
 function renderMine() {
   const done = mineList.filter(p => !(p.session.is_live && !p.session.backdated) && !p.session.is_upcoming);
-  return done.length ? done.map(p => card(p, 'mine')).join('') :
-    '<div class="empty"><b>No finished sessions yet</b>Sessions you played in show up here once they end.</div>';
+  if (!done.length) return mineAt ? '<div class="empty"><b>No finished sessions yet</b>Sessions you played in show up here once they end.</div>' : '<div class="empty"><b>Loading your sessions…</b></div>';
+  return done.map(p => card(p, 'mine')).join('') + (mineMore ? '<button type="button" class="sec more" data-act="vmore">View more</button>' : '');
 }
 function renderNew() {
   const s = G('__new');
@@ -344,7 +344,7 @@ $('status').addEventListener('click', async e => {
   if (!e.target.closest('#rf') || busy) return;
   setStatus('Refreshing…');
   try {
-    const changed = await refresh({mine: !!me && (tab === 'mine' || tab === 'live' || tab === 'stats')});
+    const changed = await refresh({force: true});
     if (changed && canRerender()) render(); else setStatus();
   } catch (x) { setStatus('Offline – retrying…'); }
 });
@@ -357,7 +357,7 @@ function bindLogin() {
       loginUser = $('lu').value.trim();
       me = await login(loginUser, $('lp').value);
       loginErr = ''; loginUser = ''; tab = 'live';
-      await refresh({mine: true});
+      await refresh({changed: true});
     } catch (err) { loginErr = err.message; }
     render();
   };

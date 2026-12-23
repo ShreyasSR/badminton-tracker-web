@@ -57,5 +57,31 @@
   2. Speech-to-text may fit better than anonymization. It removes audio from the path entirely and shrinks the request, which also trims tokens and cost. Trade-offs: a large first download, slower and less accurate recognition on cheap phones, and odd name spellings, because Whisper tiny is weaker than Gemini at accented or mispronounced names.
 - **Recommendation if privacy of recordings is the worry**: try local speech-to-text before any voice-changing approach. The simpler mitigations already available are a paid Gemini key (content is not used to improve products) and the no-storage design of D10 (audio is processed in memory; `voice_log` keeps no audio, text or names).
 
+## D12: Database reads per screen (measured 2026-12-23)
+- **How measured**: the real page run against a fake database that logs each call, logged in as admin. "Running" = one session in progress.
+- **Decision**: fetch only what the screen shows, reuse My sessions and stats, use the data returned by saves, page My sessions by 10 (FR-093 to FR-095).
+
+| Action | Nothing running: old → new | Running: old → new |
+|---|---|---|
+| Open the site | 4 → 2 | 5 → 3 |
+| Live, each idle minute | 1 → 1 | 2 → 2 |
+| Return to the app | 1 → 1 | 2 → 2 |
+| My sessions, tap | 3 → 1 | 4 → 1 |
+| My sessions, each idle minute | 3 → 0 | 4 → 0 |
+| Stats, tap | 3 → 1 | 4 → 1 |
+| Stats, each idle minute | 3 → 0 | 4 → 0 |
+| New session, tap | 1 → 1 | 1 → 1 |
+| New session, each idle minute | 1 → 0 | 2 → 0 |
+| Open a card or History | 1 → 1 | 1 → 1 |
+| Tap Live | 1 → 1 | 2 → 2 |
+| Add match open, each idle minute | – | 2 → 2 |
+| Live score +1 | – | 1 → 1 |
+| Save a match | – | 5 → 2 |
+
+A visitor makes 1 call on opening and 1 a minute, before and after.
+
+- **Payload**: about 9.4 KB per session. My sessions with 5 sessions: 47 KB. At 100 sessions (estimate): about 940 KB a load and 56 MB an hour before; about 94 KB, once, after. Stats: about 8 KB.
+- **Watch**: the free plan includes a monthly download allowance (5 GB at the time of writing).
+
 ## D7: Spec Kit usage
 - **Decision**: Hand-authored Spec Kit layout (`.specify/memory/constitution.md`, `specs/001-badminton-tracker/*`). The `specify` CLI is not required. `specify init --here --integration <agent>` can be run later to add the slash commands without changing these files' structure.

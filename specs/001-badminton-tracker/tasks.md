@@ -151,6 +151,12 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T261 Card results, avatars, section order, Your stats
 - [x] T262 Browser tests, phone width check, release on user go-ahead
 
+## Phase 27: Fewer reads and pagination (2026-12-23)
+- [x] T270 Local test stack and runner (`tests/local/`)
+- [x] T271 Migration 35: paginated `my_sessions` (+ tests)
+- [x] T272 Page: per-screen fetching, caching, patched saves, View more
+- [ ] T273 Call counts before/after, all tests, release on user go-ahead
+
 ## Change Log
 - 2026-12-23: Phase 26 released (migrations 32 to 34): card results, own stats screen with format filters and sortable tables.
 - 2026-12-23: Phase 24 released (migrations 30 and 31, function redeployed).

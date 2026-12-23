@@ -78,7 +78,7 @@ async function finishVoice(id) {
     if (vs !== me_) return;
     vs = null; s.err = msg || VOICE_ERRORS[code] || VOICE_ERRORS.upstream; s.vnote = null; s.vuse = voiceUse(tokens);
     if (code === 'unauthenticated') { setToken(null); me = null; tab = 'account'; loginErr = VOICE_ERRORS.unauthenticated; }
-    else if (['session_closed', 'window_expired', 'forbidden', 'not_found', 'not_started'].includes(code)) { try { await refresh({mine: true}); } catch (x) {} }
+    else if (['session_closed', 'window_expired', 'forbidden', 'not_found', 'not_started'].includes(code)) { try { await refresh({changed: true}); } catch (x) {} }
     render(); scrollErr(id);
   };
   let audio;

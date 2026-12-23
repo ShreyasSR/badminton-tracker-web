@@ -66,12 +66,17 @@ begin
   assert pg_temp.fails(format('select public.list_players(%L)', t_1), 'forbidden'), 'player cannot list players';
 
   -- my_sessions -----------------------------------------------------------------
-  assert jsonb_array_length(public.my_sessions(t_1)) = 3, 'participant sees own sessions (live, closed, expired)';
+  assert jsonb_array_length(public.my_sessions(t_1)) = 2, 'participant sees own finished sessions (running ones are on Live)';
   assert jsonb_array_length(public.my_sessions(t_5)) = 0, 'non-participant sees none';
   assert jsonb_array_length(public.my_sessions(t_b)) = 0, 'other admin sees none';
-  assert jsonb_array_length(public.my_sessions(t_a)) = 3, 'owner admin sees own';
-  assert jsonb_array_length(public.my_sessions(t_sa)) >= 3, 'super admin sees all (including other users'' sessions)';
+  assert jsonb_array_length(public.my_sessions(t_a)) = 2, 'owner admin sees own';
+  assert jsonb_array_length(public.my_sessions(t_sa)) = 2, 'super admin sees all (including other users'' sessions)';
   assert pg_temp.fails('select public.my_sessions(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'my_sessions needs login';
+  assert jsonb_array_length(public.my_sessions(t_1, 1)) = 1, 'page size is honoured';
+  assert public.my_sessions(t_1, 1, 0)->0->'session'->>'id' <> public.my_sessions(t_1, 1, 1)->0->'session'->>'id', 'offset gives the next page';
+  assert jsonb_array_length(public.my_sessions(t_1, 10, 2)) = 0, 'nothing past the end';
+  assert (public.my_sessions(t_1)->0->'session'->>'starts_at')::timestamptz >= (public.my_sessions(t_1)->1->'session'->>'starts_at')::timestamptz, 'newest first';
+  assert jsonb_array_length(public.my_sessions(t_1, 0)) = 1 and jsonb_array_length(public.my_sessions(t_1, null, null)) = 2, 'silly page sizes are clamped';
 
   -- get_session -------------------------------------------------------------------
   r := public.get_session(live);

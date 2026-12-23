@@ -1,11 +1,14 @@
 // ---------- actions ----------
 async function run(id, fn) {
   const s = G(id); s.err = ''; busy = true;
-  try { await fn(); await refresh({mine: true}); }
+  try {
+    const out = await fn();
+    if (out && out.session && out.players) await applySession(out); else await refresh({changed: true});
+  }
   catch (e) {
     s.err = e.message;
     if (e.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = e.message; }
-    else if (['version_conflict', 'window_expired', 'session_closed', 'not_started'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
+    else if (['version_conflict', 'window_expired', 'session_closed', 'not_started'].includes(e.code)) { try { await refresh({changed: true}); } catch (x) {} }
   }
   busy = false;
   render();
@@ -16,11 +19,11 @@ async function saveRename(id) {
   const s = G(id);
   if (!s.rtitle.trim() || s.rtitle.trim().length > 60) { s.rerr = INPUT_FIELDS.title; focusR = id; render(); return; }
   busy = true;
-  try { await rpc('rename_session', {p_session_id: id, p_title: s.rtitle}); s.rn = false; s.rerr = ''; await refresh({mine: true}); }
+  try { const out = await rpc('rename_session', {p_session_id: id, p_title: s.rtitle}); s.rn = false; s.rerr = ''; await applySession(out); }
   catch (e) {
     s.rerr = e.message;
     if (e.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = e.message; }
-    else if (['session_closed', 'window_expired', 'forbidden'].includes(e.code)) { try { await refresh({mine: true}); } catch (x) {} }
+    else if (['session_closed', 'window_expired', 'forbidden'].includes(e.code)) { try { await refresh({changed: true}); } catch (x) {} }
   }
   busy = false;
   render();

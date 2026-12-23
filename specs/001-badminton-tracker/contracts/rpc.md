@@ -64,6 +64,8 @@ Failure: `{ok:false, code, message, tokens?}` (`tokens` only when the model was 
 
 | `my_stats(p_token)` | own account | `{formats:{all,'1v1','2v1','2v2'}}`, each `{played,won,lost,drawn,points_for,points_against,sessions,form:['W'|'L'|'D'] (newest first, max 10), streak:{result,count}, best_win_streak, partners:[{name,played,won,drawn}], opponents:[...]}` |
 
+| `my_sessions(p_token, p_limit, p_offset)` | view_sessions | replaces the one-argument form; newest first, finished and back-dated only; `p_limit` 1 to 101 (default 10). |
+
 ## History
 | function | permission (scope) | returns |
 |---|---|---|
