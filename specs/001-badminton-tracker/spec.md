@@ -237,6 +237,20 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-094**: After adding, editing, deleting or changing the state of a match, or renaming, the page uses the session returned by that call and does not reload the lists.
 - **FR-095**: My sessions shows the 10 most recent finished sessions; "View more" loads the next 10. `my_sessions(p_token, p_limit default 10, p_offset default 0)` leaves out running and upcoming sessions (they are on Live) and orders by start time, newest first.
 - **FR-096**: Tests run against a local Supabase stack (`tests/local/`), never the hosted project.
+- **FR-097**: Navigation is a bottom bar: Live, My sessions, New session (prominent "+"), Stats, Account; visitors see Live and Account.
+- **FR-098**: A session card opens in play view: add, rematch, score, complete, start and add result, plus check-in while the session runs. A "Manage" button (only for people who may change something) reveals edit, rename, close, reopen, delete, History, match edit and delete, the admins line, gear marks and attendance of finished sessions; "Done" hides them.
+- **FR-099**: Deleting a match takes one tap and shows "Match deleted · Undo" for 8 seconds. Undo calls `restore_match`, which puts back the same match (same id, time, players, score and state) from the history, for users who may delete matches.
+- **FR-100**: New session offers Venue (optional; suggestions from all venues, the last one used is prefilled), an optional Title, "Same as last time" and recent players as one-tap picks (`recent_players`), and duration chips 1h / 1.5h / 2h with "Custom" for an exact end. The start button reads "Add 2 players to start" and is dimmed until two are picked.
+- **FR-101**: Venues are rows in `venues` (name 1 to 40 characters, unique ignoring case and extra spaces), referenced by `sessions.venue_id`. A session's title is optional (0 to 60 characters) and both can be changed in Edit session; renaming may clear the title. Changes are recorded in history.
+- **FR-102**: A session card's heading is the title, else the venue, else "Badminton". Under it: the venue (only when there is a title that does not already contain it), then weekday, date and start–end time, then players and matches.
+- **FR-103**: `courts` belong to a venue (name 1 to 30 characters, unique within the venue ignoring case and extra spaces) with an optional `court_type`. `court_types` is a table, seeded with Wooden and Synthetic. A session may name a court of its venue; typing a new court name creates it.
+- **FR-104**: A venue has an optional location: an http(s) link or "latitude,longitude". Signed-in users get a "Map" link on the card (coordinates open in Google Maps). Visitors do not receive the location. Other schemes are refused.
+- **FR-105**: "Venues and courts" (opened from Account, permission `manage_venues`: admin and super admin) lists venues and courts, adds them, renames them, sets location and court type, and removes a court (sessions keep their venue).
+- **FR-106**: Stats filters are All, 1v1, 2v1, 1v2 and 2v2, read from the signed-in player's side: 2v1 means their pair played one person; 1v2 means they played alone against a pair. Supersedes the single 2v1 filter of FR-091.
+- **FR-107**: The venue field searches existing venues while typing (ignoring case, spaces and punctuation; tolerating typos and partial words) and offers "Add … as a new venue". Saving a name close to an existing one is stopped until the user picks the existing venue or confirms it is new; an equal name takes the existing spelling. The database allows one venue per name ignoring case, spaces and punctuation.
+- **FR-108**: If the login has ended (expired, reset or removed), any screen goes to Log in with a message; it is never reported as being offline.
+- **FR-109**: With three or more listed players the match form has a 2v2 / 1v1 / 1v2 switch (2v2 by default; with exactly three, 1v1 and 1v2 with 1v2 default). Each side takes only the places of that kind; in 1v2 Team A is the single player. Tapping a name moves it across, trading places if that side is full. Line-up cards show only for 2v2. Saving needs teams that match the switch (2v2: two a side; 1v1: one a side; 1v2: one and two, either way round, so switching to 1v2 keeps a 2 and 1 selection as it is). Scores filled by "Mark winner" are cleared when the teams change; typed scores stay. Repeating or editing a match opens in its kind (a 2v1 counts as 1v2 with the pair on A).
+- **FR-110**: A card's actions are one row (Add match, with Manage / Done beside it). Managing adds a full-width list below: Edit session and History (and Reopen), then Close and Delete set apart in red.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -339,6 +353,11 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-24: 2v2 / 1v1 / 1v2 switch in the match form (FR-109).
+- 2026-12-23: Venue search to prevent duplicates (FR-107).
+- 2026-12-23: Courts, court types, venue location and a venue manager; 2v1 and 1v2 separated (FR-103 to FR-106).
+- 2026-12-23: Venues table, optional title, venue/date/time on cards (FR-101, FR-102).
+- 2026-12-23: Roadmap phase 4: bottom bar, Manage mode, delete with undo, quicker session creation (FR-097 to FR-100); browser tests moved into tests/e2e.
 - 2026-12-23: Fewer database reads, paginated My sessions, local test database (FR-093 to FR-096).
 - 2026-12-23: Card result drops the partner, labels net points, and shows the winner's wins out of matches played (FR-088).
 - 2026-12-23: Stats tables use Show more instead of scrolling inside the page; scroll chaining restored (FR-092).

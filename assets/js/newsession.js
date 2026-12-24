@@ -1,0 +1,37 @@
+// ---------- new session: venue, recent players, duration ----------
+const DURATIONS = [[60, '1h'], [90, '1.5h'], [120, '2h']];
+let recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null};
+const newStart = s => (s.sched || s.past) && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
+async function loadRecent() {
+  try { recent = await rpc('recent_players') || recent; } catch (e) { recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null}; }
+}
+const picked = s => Object.keys(s.pick).filter(k => s.pick[k]);
+function recentHtml(s) {
+  if (!recent.recent.length) return '';
+  const same = recent.last.length >= 2 ? `<button type="button" class="sec sm" data-act="same">Same as last time</button>` : '';
+  return `<div class="field">${same}<div class="rchips">${recent.recent.map(u => `<button type="button" class="rchip ${s.pick[u.id] ? 'on' : ''}" aria-pressed="${!!s.pick[u.id]}" data-act="rpick" data-u="${u.id}">${esc(u.display_name)}</button>`).join('')}</div></div>`;
+}
+function durationHtml(s, base) {
+  const custom = s.dur === 'custom';
+  return `<div class="field"><label class="lbl">Duration</label><div class="seg" role="group" aria-label="Duration">${DURATIONS.map(([n, label]) => `<button type="button" class="${s.dur === n ? 'on' : ''}" data-act="dur" data-n="${n}">${label}</button>`).join('')}<button type="button" class="${custom ? 'on' : ''}" data-act="dur" data-n="custom">Custom</button></div>
+    <div ${custom ? '' : 'hidden'}><label class="lbl" style="margin-top:12px">Ends at</label><input type="datetime-local" data-in="end" data-g="__new" min="${localInput(new Date(base.getTime() + 15 * 60000))}" max="${localInput(new Date(base.getTime() + 210 * 60000))}" value="${esc(s.end)}"></div>
+    ${custom ? '' : `<p class="hint" style="margin:6px 0 0">Ends at ${fmtT(new Date(base.getTime() + s.dur * 60000).toISOString())}.</p>`}</div>`;
+}
+const venueField = (value, g) => `<div class="field vsearch"><label class="lbl">Venue</label><input type="text" maxlength="40" placeholder="Search or add a venue" data-in="venue" data-g="${g}" autocomplete="off" spellcheck="false" autocapitalize="words" value="${esc(value)}"><div class="vsug" data-vsug></div></div>`;
+
+const courtsAt = venue => { const k = Object.keys(recent.courts || {}).find(n => n.toLowerCase() === venue.trim().toLowerCase()); return k ? recent.courts[k] : []; };
+const courtOptions = venue => courtsAt(venue).map(c => `<option value="${esc(c)}">`).join('');
+const courtField = (value, venue, g) => `<div class="field"><label class="lbl">Court <span class="mute">(optional)</span></label><input type="text" maxlength="30" placeholder="e.g. Court 1" data-in="court" data-g="${g}" list="court-list" autocomplete="off" value="${esc(value)}"><datalist id="court-list">${courtOptions(venue)}</datalist></div>`;
+
+// Card heading and the line under it, with or without a title.
+function sessionHeading(g) {
+  const venue = g.venue || '', title = g.title || '';
+  const start = new Date(g.starts_at);
+  const day = start.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short', ...(start.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+  return {
+    name: title || venue || 'Badminton',
+    place: title && venue && !title.toLowerCase().includes(venue.toLowerCase()) ? venue : '',
+    court: g.court ? g.court + (g.court_type ? ` (${g.court_type})` : '') : '',
+    when: `${day} · ${fmtT(g.starts_at)} – ${fmtT(g.ends_at)}`
+  };
+}

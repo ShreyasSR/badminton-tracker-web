@@ -103,7 +103,7 @@ async function finishVoice(id) {
   if (s.mode !== 'match' || s.editMatch) { render(); return; }
   const sel = {};
   json.team_a.forEach(x => { sel[x.user_id] = 'A'; }); json.team_b.forEach(x => { sel[x.user_id] = 'B'; });
-  Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], sa: String(json.score_a), sb: String(json.score_b), mstatus: 'completed', auto: false, err: '', chips: false, win: null,
+  Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], sa: String(json.score_a), sb: String(json.score_b), mstatus: 'completed', auto: false, err: '', chips: false, win: null, kind: kindOf(sel),
     vnote: json.uncertain && json.uncertain.length
       ? {kind: 'warn', text: `Not sure about ${json.uncertain.map(k => VOICE_PARTS[k] || k).join(', ')}. Please verify before adding.`}
       : {kind: 'ok', text: 'Filled in from your voice. Verify, then tap Add match.'}, vuse: voiceUse(json.tokens)});

@@ -3,3 +3,4 @@
 .DS_Store
 Name_Code_Generator.html
 supabase/.branches/
+tests/node_modules/

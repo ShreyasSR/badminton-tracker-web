@@ -17,7 +17,7 @@ async function run(id, fn) {
 const ver = id => sessionById(id).session.version;
 async function saveRename(id) {
   const s = G(id);
-  if (!s.rtitle.trim() || s.rtitle.trim().length > 60) { s.rerr = INPUT_FIELDS.title; focusR = id; render(); return; }
+  if (s.rtitle.trim().length > 60) { s.rerr = INPUT_FIELDS.title; focusR = id; render(); return; }
   busy = true;
   try { const out = await rpc('rename_session', {p_session_id: id, p_title: s.rtitle}); s.rn = false; s.rerr = ''; await applySession(out); }
   catch (e) {

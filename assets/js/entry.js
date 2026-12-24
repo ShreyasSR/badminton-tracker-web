@@ -52,19 +52,39 @@ function canChooseState(p, s) {
   const g = p.session, m = s.editMatch && p.matches.find(x => x.id === s.editMatch);
   return !g.backdated && !sessionEnded(g) && !(m && (m.status || 'completed') === 'completed');
 }
+const sideCount = (sel, k) => Object.values(sel).filter(v => v === k).length;
+// The kind of match a selection is ('2v1' is a 1v2 the other way round).
+const kindOf = sel => { const a = sideCount(sel, 'A'), b = sideCount(sel, 'B'); return a === 1 && b === 1 ? '1v1' : a + b === 3 ? '1v2' : '2v2'; };
+// The kind in force: what was chosen, limited to what the listed players allow.
+const kindFor = (s, listed) => listed <= 2 ? '1v1' : listed === 3 && s.kind === '2v2' ? '1v2' : s.kind;
+// Places per side. In 1v2 the pair sits on B unless A already has two.
+const places = (kind, sel) => kind === '1v1' ? {A: 1, B: 1} : kind === '2v2' ? {A: 2, B: 2} : sideCount(sel, 'A') >= 2 ? {A: 2, B: 1} : {A: 1, B: 2};
 function openMatchForm(p, s, {next = false, sel = null} = {}) {
   const picked = sel || startSelection(p, next);
   Object.assign(s, {mode: 'match', editMatch: null, sel: picked, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: sel ? Object.keys(sel) : [],
-    vnote: null, vuse: '', win: null, more: false, chips: false, saved: null});
+    vnote: null, vuse: '', win: null, more: false, chips: false, saved: null, kind: Object.keys(picked).length ? kindOf(picked) : '2v2'});
 }
 
+// The teams must match the kind shown on the switch. In 1v2 either side may be the pair.
+function shapeProblem(kind, a, b) {
+  if (!a || !b) return '';
+  if (kind === '2v2' && a + b < 4) return `2v2 needs ${a + b === 3 ? 'one more player' : 'two players on each side'}. Add ${a + b === 3 ? 'one' : 'them'}, or choose ${a + b === 3 ? '1v2' : '1v1'}.`;
+  if (kind === '1v2' && a + b !== 3) return '1v2 needs one player on one side and two on the other.';
+  if (kind === '1v1' && a + b !== 2) return '1v1 needs one player on each side.';
+  return '';
+}
+// Scores filled by "Mark winner" belong to the old teams, so they go when the teams change.
+function teamsChanged(s) {
+  if (s.win) { s.sa = ''; s.sb = ''; }
+  s.win = null; s.err = '';
+}
 const teamsOf = (p, s) => {
   const parts = pickablePlayers(p, s);
   return {parts, A: parts.filter(x => s.sel[x.user_id] === 'A'), B: parts.filter(x => s.sel[x.user_id] === 'B')};
 };
 function saveState(p, s) {
-  const {A, B} = teamsOf(p, s);
-  const teams = A.length >= 1 && A.length <= 2 && B.length >= 1 && B.length <= 2;
+  const {parts, A, B} = teamsOf(p, s);
+  const teams = A.length >= 1 && A.length <= 2 && B.length >= 1 && B.length <= 2 && !shapeProblem(kindFor(s, parts.length), A.length, B.length);
   const sa = +s.sa, sb = +s.sb;
   const scores = s.mstatus !== 'completed' || (s.sa !== '' && s.sb !== '' && (sa > 0 || sb > 0));
   const label = s.editMatch ? 'Save changes' : s.mstatus === 'scheduled' ? 'Schedule match' : s.mstatus === 'live' ? 'Start live match'
@@ -109,19 +129,22 @@ function matchForm(p, s) {
     ? `<div class="vstat rec" role="status"><span class="recdot"></span><span>Listening… <b data-vleft>${mine.left}</b>s left. Say both teams and their scores, then tap Stop.</span></div>`
     : `<div class="vstat" role="status"><span class="spin"></span><span>Understanding what you said…</span><span class="vbar"></span></div>`) : '';
 
-  const quad = !s.editMatch && parts.length === 4;
+  const mode = kindFor(s, parts.length), max = places(mode, s.sel);
+  const kinds = ['2v2', '1v1', '1v2'].filter(k => k !== '2v2' || parts.length >= 4);
+  const kindSwitch = parts.length < 3 ? '' : `<div class="seg kind" role="group" aria-label="Kind of match">${kinds.map(k => `<button type="button" class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}" data-act="mkind" data-g="${id}" data-v="${k}">${k}</button>`).join('')}</div>`;
+  const quad = !s.editMatch && parts.length === 4 && mode === '2v2';
   const current = A.length === 2 && B.length === 2 ? lineKey(A, B) : '';
   const none = !A.length && !B.length;
   const cards = !quad ? '' : `<div class="pairs" ${none ? '' : 'hidden'}>${pairings(parts).map(([x, y], i) => `<button type="button" class="pairc ${current === lineKey(x, y) ? 'on' : ''}" data-act="mpair" data-g="${id}" data-n="${i}">
       <span>${esc(names(x))}</span><em>vs</em><span>${esc(names(y))}</span></button>`).join('')}</div>
-    <button type="button" class="ghost act" data-act="mchips" data-g="${id}" ${none ? '' : 'hidden'}>${s.chips ? 'Hide player list' : 'Singles or swap sides'}</button>`;
+    <button type="button" class="ghost act" data-act="mchips" data-g="${id}" ${none ? '' : 'hidden'}>${s.chips ? 'Hide player list' : 'Pick players'}</button>`;
   const am = isAdminOf(p) && att[id] ? new Map(att[id].players.map(x => [x.user_id, x])) : null;
   const due = x => am && am.get(x.user_id) && am.get(x.user_id).diff !== null && am.get(x.user_id).diff <= -0.5 ? '<span class="due">due</span>' : '';
   // Selected players leave the list and sit in their team's box.
   const pool = parts.filter(x => !s.sel[x.user_id]);
   const picked = A.length + B.length;
   const showPool = pool.length && (!quad || s.chips || picked);
-  const full = A.length >= 2 && B.length >= 2;
+  const full = A.length >= max.A && B.length >= max.B;
   const chips = `<div ${showPool ? '' : 'hidden'}><p class="mute small" style="margin:6px 0 8px">${full ? 'Both teams are full. Remove a player to swap someone in.' : 'Tap a player to add them.'}</p>
     <div class="pgrid">${pool.map(x => `<button class="chip" type="button" title="${esc(x.name)}" data-act="pick" data-g="${id}" data-u="${x.user_id}" ${full ? 'disabled' : ''}>${mark(x, g)}<span class="nm">${esc(x.name)}</span>${due(x)}</button>`).join('')}</div></div>`;
   const done = s.mstatus === 'completed' && A.length && B.length;
@@ -143,7 +166,7 @@ function matchForm(p, s) {
     ${canChooseState(p, s) ? `<div class="seg" data-mseg="${id}">${seg}</div>` : `<div data-mseg="${id}" hidden></div>`}
     <div class="row ptools"><label class="lbl" style="margin:0">Players</label>
       ${s.editMatch ? '' : `<div class="row" style="gap:6px">${micBtn}<button class="ibtn" type="button" data-act="mclear" data-g="${id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
-    ${cards}${chips}
+    ${kindSwitch}${cards}${chips}
     ${note ? `<p class="hint small" style="margin:8px 0 0">${esc(note)}</p>` : ''}
     <div data-scorebox="${id}">${picked ? `<p class="hint small" style="margin:0 0 6px">${done ? 'Mark the winner, or type the scores. ' : ''}Tap a name to switch sides.</p>` : ''}
       <div class="tscores">${scoreBox('A', 'sa', A)}${scoreBox('B', 'sb', B)}</div>${loserPicker(s, id)}</div>

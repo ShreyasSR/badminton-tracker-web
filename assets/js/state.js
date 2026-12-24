@@ -1,5 +1,6 @@
 let me = null, tab = 'live';
 let live = [], mineList = [], players = [];
+const UNDO_MS = 8000;
 const PAGE = 10, FRESH_MS = 5 * 60000;
 // My sessions and stats are reused until something changes, they age out, or their tab is tapped again.
 let mineAt = 0, statsAt = 0, mineMore = false, mineWanted = PAGE, sigIds = '';
@@ -13,7 +14,7 @@ const ui = {};
 const G = id => ui[id] || (ui[id] = {
   exp: undefined, mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, win: null, more: false, chips: false, saved: null, vnote: null, vuse: '', rn: false, rtitle: '', rerr: ''
+  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, venue: '', vnew: '', court: '', vtouched: false, dur: 120, manage: false, undo: null, kind: '2v2', win: null, more: false, chips: false, saved: null, vnote: null, vuse: '', rn: false, rtitle: '', rerr: ''
 });
 
 const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});
@@ -56,15 +57,23 @@ const invalidate = () => { mineAt = statsAt = 0; };
 const stale = at => !at || Date.now() - at > FRESH_MS;
 const isExpanded = (p, where) => { const e = ui[p.session.id] && ui[p.session.id].exp; return e !== undefined ? e : where === 'live'; };
 // Fetch what the current screen shows. changed: something was written, so cached lists are out of date.
-async function refresh({changed = false, force = false, att: withAtt = true} = {}) {
+// A login that ended (expired, passcode reset, user removed) goes to the login screen, not "offline".
+function signedOut() {
+  setToken(null); me = null; tab = 'account'; loginErr = ERRORS.unauthenticated;
+  att = {}; mineList = []; sigMine = ''; myStats = null; mineMore = false; mineWanted = PAGE; invalidate(); render();
+}
+async function refresh(options) {
+  try { return await fetchScreen(options); }
+  catch (e) { if (e.code !== 'unauthenticated') throw e; signedOut(); return true; }
+}
+async function fetchScreen({changed = false, force = false, att: withAtt = true} = {}) {
   let dirty = false;
   if (changed) invalidate();
   if (changed || force || tab === 'live' || !sigLive) {
     let pub;
     try { pub = await rpc('get_live_sessions', {p_token: token()}, {auth: false}); }
     catch (e) {
-      if (e.code !== 'unauthenticated') throw e;
-      me = null;
+      if (e.code !== 'unauthenticated' || me) throw e;
       pub = await rpc('get_live_sessions', {p_token: null}, {auth: false});
     }
     const nl = JSON.stringify(pub);

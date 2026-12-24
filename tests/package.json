@@ -1,0 +1,6 @@
+{
+  "name": "badminton-tracker-tests",
+  "private": true,
+  "description": "Headless browser tests; run against the local Supabase stack only (see README)",
+  "devDependencies": {"jsdom": "29.1.1"}
+}

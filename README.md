@@ -71,7 +71,11 @@ supabase start                      # first run applies every migration to an em
 supabase migration up --local       # later: apply new migrations
 C=$(docker ps --format '{{.Names}}' | grep supabase_db)
 for f in sessions reads users auth origin; do docker exec -i $C psql -U postgres -v ON_ERROR_STOP=1 < db/tests_$f.sql 2>&1 | grep -o TESTS_PASSED; done
-tests/local/run.sh <folder with browser tests> e2e2 e2e4   # the page is pointed at the local stack
+tests/local/run.sh                  # all browser tests (tests/e2e), or name some: run.sh e2e2 e2e4
 supabase stop
 ```
 `tests/local/use-local.js` rewrites the project URL and key and throws if a test tries to reach a hosted project.
+
+After a test run, and on `preview.sh`, the local database gets the test logins and two sessions running from now for 2 hours (`tests/local/seed.sql`).
+
+To look at unreleased changes in a browser, use `tests/local/preview.sh` (local database only). Opening the working copy directly talks to the live database, which may not have the new functions yet.

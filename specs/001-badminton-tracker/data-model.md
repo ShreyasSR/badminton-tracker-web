@@ -147,3 +147,9 @@ UI diffs `snapshot[v]` against `snapshot[v-1]` for a readable summary and uses `
 ## Views and public functions
 - `live_sessions()` returns open and unexpired sessions with players, matches (names and scores only), and no ids of users beyond display names.
 - `standings` is computed in SQL from `matches` and `match_players` and returned within session payloads.
+
+## Venues (2026-12-23)
+`venues(id uuid, name text unique on lower(name), created_by, created_at)`, RLS-locked. `sessions.venue_id uuid null → venues on delete set null`. `sessions.title` may be empty.
+
+## Courts (2026-12-23)
+`court_types(id, name unique on lower(name))` seeded Wooden, Synthetic. `courts(id, venue_id → venues cascade, name, court_type_id → court_types null, created_by, created_at)`, unique `(venue_id, lower(name))`. `venues.location text null`. `sessions.court_id null → courts on delete set null`. All RLS-locked. Permission `manage_venues` (admin, super_admin).

@@ -5,7 +5,7 @@ $('nav').addEventListener('click', async e => {
   render();
   try {
     if (tab === 'live' || tab === 'mine' || tab === 'stats') await refresh({force: again});
-    if (tab === 'new') await loadPlayers();
+    if (tab === 'new') await Promise.all([loadPlayers(), loadRecent()]);
   } catch (x) {}
   render();
 });
@@ -18,9 +18,10 @@ $('view').addEventListener('input', e => {
   if (k.startsWith('nu_')) { if (s.nu) s.nu[k.slice(3)] = t.value; return; }
   s[k] = t.value;
   if (k === 'end' && t.dataset.g === '__new') s.endTouched = true;
+  if (k === 'venue') { s.vtouched = true; s.err = ''; showSuggestions(t); const dl = document.getElementById('court-list'); if (dl) dl.innerHTML = courtOptions(t.value); return; }
   if (k === 'start' && !t.dataset.g && !s.endTouched && t.value && !isNaN(new Date(t.value))) {
     const b = new Date(t.value);
-    s.end = localInput(new Date(b.getTime() + 120 * 60000));
+    s.end = localInput(new Date(b.getTime() + (s.dur === 'custom' ? 120 : s.dur) * 60000));
     const ei = document.querySelector('[data-in="end"][data-g="__new"]');
     if (ei) { ei.value = s.end; ei.min = localInput(new Date(b.getTime() + 15 * 60000)); ei.max = localInput(new Date(b.getTime() + 210 * 60000)); }
   }
@@ -73,6 +74,7 @@ $('view').addEventListener('change', e => {
 $('view').addEventListener('click', async e => {
   const pc = e.target.closest('.pcard');
   if (pc && !e.target.closest('[data-act]')) { pc.classList.toggle('open'); return; }
+  if (e.target.closest('a[href]')) return;   // a link inside a card is just a link
   const b = e.target.closest('[data-act]'); if (!b || b.dataset.act === 'tsched') return;
   const act = b.dataset.act, id = b.dataset.g, u = b.dataset.u, m = b.dataset.m;
   const key = act + ':' + (m || id || '');
@@ -93,6 +95,22 @@ $('view').addEventListener('click', async e => {
     if (!n.endTouched) n.end = '';
     render(); return;
   }
+  if (act === 'dur') { const n = G('__new'); n.dur = b.dataset.n === 'custom' ? 'custom' : +b.dataset.n; n.endTouched = false; render(); return; }
+  if (act === 'same') { const n = G('__new'); n.pick = Object.fromEntries(recent.last.map(u => [u.id, true])); n.err = ''; render(); return; }
+  if (act === 'rpick') { const n = G('__new'); if (n.pick[u]) delete n.pick[u]; else n.pick[u] = true; n.err = ''; render(); return; }
+  if (act === 'vpick' || act === 'vnew') {
+    const n = G(b.dataset.g), field = b.closest('.vsearch').querySelector('input');
+    n.venue = field.value = b.dataset.v; n.vtouched = true; n.err = '';
+    n.vnew = act === 'vnew' ? b.dataset.v : '';
+    const dl = document.getElementById('court-list'); if (dl) dl.innerHTML = courtOptions(n.venue);
+    const box = b.closest('[data-vsug]'), msg = b.closest('[data-card], #view').querySelector('.err:not([role])');
+    if (msg) msg.textContent = '';
+    box.innerHTML = '';   // last: this removes the tapped button
+    return;
+  }
+  if (act === 'venues') { await openVenues(); return; }
+  if (act === 'vback') { tab = 'account'; render(); return; }
+  if (act === 'courtrm') { if (!confirm2()) return; await vRun(u, () => rpc('delete_court', {p_id: u})); return; }
   if (act === 'vmore') {
     busy = true;
     try { await loadMore(); s.err = ''; } catch (x) { setStatus(x.message); }
@@ -122,9 +140,9 @@ $('view').addEventListener('click', async e => {
     openMatchForm(p, s, {sel: selOf(mm.team_a.filter(x => x.user_id), mm.team_b.filter(x => x.user_id))});
     s.editMatch = m; render(); return;
   }
-  if (act === 'mpair') { const [x, y] = pairings(pickablePlayers(p, s))[+b.dataset.n]; Object.assign(s, {sel: selOf(x, y), err: '', win: null, chips: false}); render(); return; }
+  if (act === 'mpair') { const [x, y] = pairings(pickablePlayers(p, s))[+b.dataset.n]; teamsChanged(s); Object.assign(s, {sel: selOf(x, y), chips: false}); render(); return; }
   if (act === 'mchips') { s.chips = !s.chips; render(); return; }
-  if (act === 'mrem') { delete s.sel[u]; s.win = null; s.err = ''; render(); return; }
+  if (act === 'mrem') { delete s.sel[u]; teamsChanged(s); render(); return; }
   if (act === 'mwin') {
     s.win = b.dataset.side; s.err = '';
     const loser = s.win === 'a' ? s.sb : s.sa, t = targetOf(id);
@@ -147,14 +165,14 @@ $('view').addEventListener('click', async e => {
   }
   if (act === 'mmore') { s.more = !s.more; render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
-  if (act === 'mclear') { Object.assign(s, {sel: {}, keep: [], err: '', vnote: null, vuse: ''}); render(); return; }
+  if (act === 'mclear') { teamsChanged(s); Object.assign(s, {sel: {}, keep: [], vnote: null, vuse: ''}); render(); return; }
   if (act === 'mrepeat' || act === 'mlast') {
     const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
     if (!src) return;
     const sel = {};
     src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
-    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null, vuse: '', win: null, saved: null, chips: false});
-    else Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], err: '', vnote: null, vuse: '', win: null, chips: false});
+    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null, vuse: '', win: null, saved: null, chips: false, kind: kindOf(sel)});
+    else { teamsChanged(s); Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], vnote: null, vuse: '', chips: false, kind: kindOf(sel)}); }
     render();
     if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }
     return;
@@ -162,19 +180,30 @@ $('view').addEventListener('click', async e => {
   if (act === 'editm') {
     const mm = p.matches.find(x => x.id === m);
     const sel = {}; mm.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); mm.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
-    Object.assign(s, {win: null, saved: null, chips: false, mode: 'match', editMatch: m, sel, sa: String(mm.score_a), sb: String(mm.score_b), err: '', mstatus: mm.status || 'completed', auto: false, keep: Object.keys(sel)}); render(); return;
+    Object.assign(s, {win: null, saved: null, chips: false, kind: kindOf(sel), mode: 'match', editMatch: m, sel, sa: String(mm.score_a), sb: String(mm.score_b), err: '', mstatus: mm.status || 'completed', auto: false, keep: Object.keys(sel)}); render(); return;
   }
   if (act === 'pick') {
-    const c = s.sel[u], count = k => Object.values(s.sel).filter(v => v === k).length;
-    if (!c) { if (count('A') < 2) s.sel[u] = 'A'; else if (count('B') < 2) s.sel[u] = 'B'; else return; }
-    else if (count(c === 'A' ? 'B' : 'A') < 2) s.sel[u] = c === 'A' ? 'B' : 'A';
-    s.win = null; s.chips = true; render(); return;
+    const c = s.sel[u], other = c === 'A' ? 'B' : 'A', max = places(kindFor(s, pickablePlayers(p, s).length), s.sel);
+    if (!c) { if (sideCount(s.sel, 'A') < max.A) s.sel[u] = 'A'; else if (sideCount(s.sel, 'B') < max.B) s.sel[u] = 'B'; else return; }
+    else if (sideCount(s.sel, other) < max[other]) s.sel[u] = other;
+    else {   // the other side is full: trade places with someone there
+      const swap = Object.keys(s.sel).find(k => s.sel[k] === other);
+      s.sel[u] = other; s.sel[swap] = c;
+    }
+    teamsChanged(s); s.chips = true; render(); return;
+  }
+  if (act === 'mkind') {
+    s.kind = b.dataset.v; s.err = ''; s.chips = false;
+    const max = places(s.kind, s.sel);
+    if (sideCount(s.sel, 'A') > max.A || sideCount(s.sel, 'B') > max.B) { s.sel = {}; teamsChanged(s); }
+    render(); return;
   }
   if (act === 'savematch') {
     s.vnote = null; s.vuse = '';
     const a = Object.keys(s.sel).filter(k => s.sel[k] === 'A'), bb = Object.keys(s.sel).filter(k => s.sel[k] === 'B');
     const bad2 = a.length < 1 ? 'Team A needs at least one player.' : bb.length < 1 ? 'Team B needs at least one player. Tap a name in Team A to move them to Team B.' : a.length > 2 ? 'Team A can have at most 2 players.' : bb.length > 2 ? 'Team B can have at most 2 players.' : '';
-    if (bad2) { s.err = bad2; render(); scrollErr(id); return; }
+    const shape = bad2 || shapeProblem(kindFor(s, pickablePlayers(p, s).length), a.length, bb.length);
+    if (shape) { s.err = shape; render(); scrollErr(id); return; }
     const st = canChooseState(p, s) ? s.mstatus : 'completed';
     let sa = s.sa === '' ? 0 : +s.sa, sb = s.sb === '' ? 0 : +s.sb;
     if (st === 'scheduled') { sa = 0; sb = 0; }
@@ -214,11 +243,21 @@ $('view').addEventListener('click', async e => {
     }
     return;
   }
-  if (act === 'delm') { if (!confirm2()) return; await run(id, () => rpc('delete_match', {p_match_id: m, p_expected_version: ver(id)})); return; }
+  if (act === 'delm') {
+    await run(id, () => rpc('delete_match', {p_match_id: m, p_expected_version: ver(id)}));
+    if (!s.err) {
+      s.undo = m; render();
+      setTimeout(() => { if (s.undo === m) { s.undo = null; if (canRerender()) render(); else { const el = document.querySelector(`[data-card="${id}"] .undo`); if (el) el.remove(); } } }, UNDO_MS);
+    }
+    return;
+  }
+  if (act === 'undo') { s.undo = null; await run(id, () => rpc('restore_match', {p_match_id: m, p_expected_version: ver(id)})); return; }
+  if (act === 'manage') { s.manage = !s.manage; if (!s.manage) { if (s.mode === 'edit' || s.mode === 'history') s.mode = null; s.mfilter = null; s.rn = false; s.attEdit = null; } render(); return; }
 
   if (act === 'edit') {
     await loadPlayers();
-    s.mode = 'edit'; s.title = p.session.title; s.pick = {}; s.q = ''; s.err = '';
+    await loadRecent();
+    s.mode = 'edit'; s.title = p.session.title; s.venue = p.session.venue || ''; s.vnew = ''; s.court = p.session.court || ''; s.pick = {}; s.q = ''; s.err = '';
     s.end = s.endOrig = localInput(new Date(p.session.ends_at));
     p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
     render(); return;
@@ -248,13 +287,19 @@ $('view').addEventListener('click', async e => {
     render(); return;
   }
   if (act === 'savesession') {
+    s.err = s.venue.trim() !== (p.session.venue || '') ? checkVenue(s) : '';
+    if (s.err) { render(); return; }
     await run(id, async () => {
       let v = ver(id);
       const ids = Object.keys(s.pick).filter(k => s.pick[k]);
       const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
       const endChanged = s.end && s.end !== s.endOrig;
-      if (s.title.trim() !== p.session.title || endChanged) {
+      const venueChanged = s.venue.trim() !== (p.session.venue || '');
+      const courtChanged = s.court.trim() !== (p.session.court || '');
+      if (s.title.trim() !== p.session.title || venueChanged || courtChanged || endChanged) {
         const a2 = {p_session_id: id, p_title: s.title, p_expected_version: v};
+        if (venueChanged) a2.p_venue = s.venue;
+        if (courtChanged || (venueChanged && s.court.trim())) a2.p_court = s.venue.trim() ? s.court : '';
         if (endChanged) {
           const d = new Date(s.end);
           if (isNaN(d)) throw new AppError('invalid_input', 'ends_at');
@@ -331,7 +376,7 @@ $('view').addEventListener('click', async e => {
   if (act === 'create') {
     const n = G('__new'), ids = Object.keys(n.pick).filter(k => n.pick[k]);
     if (ids.length < 2) { n.err = INPUT_FIELDS.players; render(); return; }
-    const args = {p_title: n.title, p_player_ids: ids};
+    const args = {p_title: n.title, p_player_ids: ids, p_venue: n.venue, p_court: n.venue.trim() ? n.court : null};
     if (n.sched) {
       const d = new Date(n.start);
       if (!n.start || isNaN(d) || d < Date.now() - 60000 || d > Date.now() + 7 * 864e5) { n.err = INPUT_FIELDS.starts_at; render(); return; }
@@ -346,11 +391,13 @@ $('view').addEventListener('click', async e => {
     const endD = new Date(n.end);
     if (!n.end || isNaN(endD) || endD < new Date(base2.getTime() + 14.9 * 60000) || endD > new Date(base2.getTime() + 210.1 * 60000)) { n.err = INPUT_FIELDS.ends_at; render(); return; }
     args.p_ends_at = endD.toISOString();
-    n.err = ''; busy = true;
+    n.err = checkVenue(n); if (n.err) { render(); return; }
+    args.p_venue = n.venue;
+    busy = true;
     try {
       const made = await rpc('create_session', args);
       const wasPast = !!made.session.backdated;
-      Object.assign(n, {title: '', pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
+      Object.assign(n, {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
       if (wasPast) { G(made.session.id).exp = true; tab = 'mine'; } else tab = 'live';
       await refresh({changed: true});
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }

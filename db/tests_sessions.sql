@@ -510,7 +510,8 @@ begin
   assert (g->'session'->>'version')::int = v + 1, 'same title: no new version';
   assert pg_temp.fails(format('select public.rename_session(%L,%L,%L)', t_b, gid, 'Hijack'), 'forbidden'), 'another admin cannot rename';
   assert pg_temp.fails(format('select public.rename_session(%L,%L,%L)', t_1, gid, 'Hijack'), 'forbidden'), 'a player cannot rename';
-  assert pg_temp.fails(format('select public.rename_session(%L,%L,%L)', t_a, gid, '   '), 'invalid_input'), 'empty title rejected';
+  assert (public.rename_session(t_a, gid, '   ')->'session'->>'title') = '', 'the title can be cleared';
+  g := public.rename_session(t_a, gid, 'Renamed by owner');
   assert pg_temp.fails(format('select public.rename_session(%L,%L,%L)', t_a, gid, repeat('x', 61)), 'invalid_input'), 'title over 60 characters rejected';
   assert pg_temp.fails(format('select public.rename_session(%L,%L,%L)', t_a, gen_random_uuid(), 'x'), 'not_found'), 'unknown session';
   assert pg_temp.fails(format('select public.rename_session(%L,%L,%L)', 'bogus-bogus-bogus-bogus', gid, 'x'), 'unauthenticated'), 'needs a session';
@@ -572,7 +573,8 @@ begin
 
   g := public.add_match(t_a, gid, array[p1,p3]::uuid[], array[p4]::uuid[], 21, 5, (public.get_session(gid, t_a)->'session'->>'version')::int, 'completed');
   r := public.my_stats(t_1)->'formats';
-  assert (r->'all'->>'played')::int = 5 and (r->'1v1'->>'played')::int = 1 and (r->'2v1'->>'played')::int = 1 and (r->'2v2'->>'played')::int = 3, 'split by format: ' || r::text;
+  assert (r->'all'->>'played')::int = 5 and (r->'1v1'->>'played')::int = 1 and (r->'2v1'->>'played')::int = 1 and (r->'1v2'->>'played')::int = 0 and (r->'2v2'->>'played')::int = 3, 'split by format: ' || r::text;
+  assert (public.my_stats(t_5)->'formats'->'1v2') is not null and (select count(*) from jsonb_object_keys(public.my_stats(t_1)->'formats')) = 5, 'five formats';
   assert r->'1v1'->'partners' = '[]'::jsonb and (r->'2v1'->>'won')::int = 1, '1v1 has no partners';
   assert (public.my_stats(t_b)->'formats'->'2v2'->>'played')::int = 0, 'empty format';
   -- top 10 of each ordering, each player once
@@ -631,6 +633,101 @@ begin
   r := public.my_stats(t_1)->'formats'->'all';
   assert r->'best_partner'->>'name' = 'P5' and (r->'best_partner'->>'played')::int >= 3, 'best partner comes from everyone: ' || coalesce(r->>'best_partner', 'null');
   assert not has_function_privilege('anon', 'public.app_my_stats(uuid, text)', 'execute'), 'helper is not callable';
+
+  -- restore a deleted match, and recent players ------------------------------------------------
+  delete from public.sessions;
+  g := public.create_session(t_a, 'Undo', array[p1,p3,p4,p5]::uuid[]);
+  gid := (g->'session'->>'id')::uuid;
+  g := public.add_match(t_a, gid, array[p1,p3]::uuid[], array[p4,p5]::uuid[], 21, 17, (g->'session'->>'version')::int, 'completed');
+  mid := (g->'matches'->0->>'id')::uuid;
+  r := g->'matches'->0;
+  g := public.delete_match(t_a, mid, (g->'session'->>'version')::int);
+  v := (g->'session'->>'version')::int;
+  assert pg_temp.fails(format('select public.restore_match(%L,%L,%s)', t_1, mid, v), 'forbidden'), 'a player cannot restore';
+  assert pg_temp.fails(format('select public.restore_match(%L,%L,%s)', t_b, mid, v), 'forbidden'), 'an unrelated admin cannot restore';
+  assert pg_temp.fails(format('select public.restore_match(%L,%L,%s)', t_a, mid, v - 1), 'version_conflict'), 'stale version refused';
+  assert pg_temp.fails(format('select public.restore_match(%L,%L,%s)', t_a, gen_random_uuid(), v), 'not_found'), 'unknown match';
+  g := public.restore_match(t_a, mid, v);
+  assert jsonb_array_length(g->'matches') = 1 and (g->'matches'->0) - 'updated_at' = r - 'updated_at', 'the same match is back: ' || (g->'matches'->0)::text;
+  assert (select changes->>'restored' = 'true' and action = 'match_added' from public.session_history where session_id = gid order by version desc limit 1), 'recorded in history';
+  assert pg_temp.fails(format('select public.restore_match(%L,%L,%s)', t_a, mid, v + 1), 'not_found'), 'cannot restore twice';
+  r := public.recent_players(t_a);
+  assert jsonb_array_length(r->'last') = 4 and jsonb_array_length(r->'recent') = 4, 'last line-up and recent players: ' || r::text;
+  assert pg_temp.fails(format('select public.recent_players(%L)', t_1), 'forbidden'), 'only people who can create sessions';
+  r := public.recent_players(t_b); assert r->'last' = '[]'::jsonb and r->'recent' = '[]'::jsonb, 'nobody else''s players';
+
+  -- venues and optional titles ---------------------------------------------------------------
+  delete from public.sessions;
+  g := public.create_session(t_a, '', array[p1,p3]::uuid[], null, null, '  Test   Arena ');
+  gid := (g->'session'->>'id')::uuid;
+  assert g->'session'->>'title' = '' and g->'session'->>'venue' = 'Test Arena', 'title optional, venue tidied: ' || (g->'session')::text;
+  g := public.create_session(t_a, 'Named', array[p1,p3]::uuid[], null, null, 'test arena');
+  assert g->'session'->>'venue' = 'Test Arena' and (select count(*) from public.venues where lower(name) = 'test arena') = 1, 'one venue per name, any case';
+  g := public.create_session(t_a, 'No venue', array[p1,p3]::uuid[]);
+  assert g->'session'->'venue' = 'null'::jsonb, 'venue optional';
+  assert pg_temp.fails(format('select public.create_session(%L,%L,%L,null,null,%L)', t_a, '', array[p1,p3]::uuid[], repeat('v', 41)), 'invalid_input'), 'venue over 40 characters';
+  g := public.get_session(gid, t_a);
+  g := public.update_session(t_a, gid, '', (g->'session'->>'version')::int, null, 'Other Court');
+  assert g->'session'->>'venue' = 'Other Court', 'venue can change';
+  assert (select changes->'before'->>'venue' = 'Test Arena' and changes->'after'->>'venue' = 'Other Court' from public.session_history where session_id = gid order by version desc limit 1), 'venue change in history';
+  v := (g->'session'->>'version')::int;
+  g := public.update_session(t_a, gid, '', v, null, null);
+  assert g->'session'->>'venue' = 'Other Court' and (g->'session'->>'version')::int = v, 'null keeps the venue';
+  g := public.update_session(t_a, gid, 'Now titled', v, null, '');
+  assert g->'session'->'venue' = 'null'::jsonb and g->'session'->>'title' = 'Now titled', 'blank removes the venue';
+  g := public.rename_session(t_a, gid, '   ');
+  assert g->'session'->>'title' = '', 'a title can be removed';
+  r := public.recent_players(t_a);
+  assert r->'venues' ? 'Test Arena' and r->'venues' ? 'Other Court', 'venue suggestions: ' || (r->'venues')::text;
+  assert not has_table_privilege('anon', 'public.venues', 'select') and not has_function_privilege('anon', 'public.app_venue_id(text, uuid)', 'execute'), 'venues closed to API roles';
+  assert public.get_live_sessions()->0->'session' ? 'venue', 'visitors see the venue';
+
+  -- courts, types, location, venue manager --------------------------------------------------
+  delete from public.sessions; delete from public.venues;
+  g := public.create_session(t_a, '', array[p1,p3]::uuid[], null, null, 'Arena', ' Court  1 ');
+  gid := (g->'session'->>'id')::uuid;
+  assert g->'session'->>'court' = 'Court 1' and g->'session'->'court_type' = 'null'::jsonb, 'court created from its name';
+  g := public.create_session(t_a, '', array[p1,p3]::uuid[], null, null, 'arena', 'COURT 1');
+  assert g->'session'->>'court' = 'Court 1' and (select count(*) from public.courts) = 1, 'no duplicate court, any case';
+  g := public.create_session(t_a, '', array[p1,p3]::uuid[], null, null, 'Other hall', 'Court 1');
+  assert (select count(*) from public.courts) = 2, 'the same name is fine at another venue';
+  assert pg_temp.fails(format('select public.create_session(%L,%L,%L,null,null,null,%L)', t_a, '', array[p1,p3]::uuid[], 'Court 1'), 'invalid_input'), 'a court needs a venue';
+  r := public.list_venues(t_a);
+  assert r->'court_types' = '["Wooden","Synthetic"]'::jsonb and jsonb_array_length(r->'venues') = 2, 'list: ' || r::text;
+  mid := (r->'venues'->0->>'id')::uuid;
+  assert pg_temp.fails(format('select public.save_court(%L,null,%L,%L)', t_a, mid, 'court 1'), 'invalid_input'), 'duplicate court refused by the manager';
+  r := public.save_court(t_a, null, mid, 'Court 2', 'synthetic');
+  assert r->'venues'->0->'courts'->1->>'type' = 'Synthetic', 'court with a type';
+  assert pg_temp.fails(format('select public.save_court(%L,null,%L,%L,%L)', t_a, mid, 'Court 3', 'Clay'), 'invalid_input'), 'unknown court type';
+  r := public.save_court(t_a, (r->'venues'->0->'courts'->0->>'id')::uuid, null, 'Court 1', 'Wooden');
+  g := public.get_session(gid, t_a);
+  assert g->'session'->>'court_type' = 'Wooden', 'session shows the court type';
+  r := public.save_venue(t_a, mid, 'Arena', '12.9716, 77.5946');
+  assert r->'venues'->0->>'location' = '12.9716,77.5946', 'coordinates';
+  r := public.save_venue(t_a, mid, 'Arena', 'https://maps.app.goo.gl/abc123');
+  assert (public.get_session(gid, t_a)->'session'->>'venue_location') = 'https://maps.app.goo.gl/abc123', 'link stored';
+  assert not (public.get_session(gid)->'session' ? 'venue_location') and public.get_session(gid)->'session' ? 'venue', 'visitors get no location';
+  assert pg_temp.fails(format('select public.save_venue(%L,%L,%L,%L)', t_a, mid, 'Arena', 'javascript:alert(1)'), 'invalid_input'), 'unsafe scheme refused';
+  assert pg_temp.fails(format('select public.save_venue(%L,%L,%L,%L)', t_a, mid, 'Arena', '200,10'), 'invalid_input'), 'impossible coordinates';
+  assert pg_temp.fails(format('select public.save_venue(%L,null,%L)', t_a, 'ARENA'), 'invalid_input'), 'duplicate venue refused';
+  assert pg_temp.fails(format('select public.save_venue(%L,null,%L)', t_1, 'Mine'), 'forbidden'), 'players cannot manage venues';
+  g := public.update_session(t_a, gid, '', (g->'session'->>'version')::int, null, 'Other hall');
+  assert g->'session'->'court' = 'null'::jsonb, 'changing the venue clears the court';
+  g := public.update_session(t_a, gid, '', (g->'session'->>'version')::int, null, null, 'Court 1');
+  assert g->'session'->>'court' = 'Court 1', 'court can be set again';
+  g := public.update_session(t_a, gid, '', (g->'session'->>'version')::int, null, null, '');
+  assert g->'session'->'court' = 'null'::jsonb and g->'session'->>'venue' = 'Other hall', 'and removed';
+  r := public.delete_court(t_a, (public.list_venues(t_a)->'venues'->0->'courts'->0->>'id')::uuid);
+  assert jsonb_array_length(r->'venues'->0->'courts') = 1 and (select count(*) from public.sessions) = 3, 'removing a court keeps the sessions';
+  assert not has_table_privilege('anon', 'public.courts', 'select') and not has_table_privilege('authenticated', 'public.court_types', 'select'), 'tables closed to API roles';
+
+  -- one venue per name, ignoring spaces and punctuation --------------------------------------
+  delete from public.sessions; delete from public.venues;
+  g := public.create_session(t_a, '', array[p1,p3]::uuid[], null, null, 'PlayZone Test');
+  g := public.create_session(t_a, '', array[p1,p3]::uuid[], null, null, ' play-zone  test ');
+  assert g->'session'->>'venue' = 'PlayZone Test' and (select count(*) from public.venues) = 1, 'same venue despite spaces and punctuation: ' || (g->'session'->>'venue');
+  assert pg_temp.fails(format('select public.save_venue(%L,null,%L)', t_a, 'Play Zone, Test'), 'invalid_input'), 'manager refuses it too';
+  assert pg_temp.fails(format('select public.create_session(%L,%L,%L,null,null,%L)', t_a, '', array[p1,p3]::uuid[], '---'), 'invalid_input'), 'punctuation is not a name';
 
   -- voice_begin ---------------------------------------------------------------------------
   g := public.create_session(t_a, 'Voice session', array[p1,p3,p4]::uuid[]);

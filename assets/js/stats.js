@@ -42,8 +42,8 @@ function renderStats() {
   const all = myStats && myStats.formats && myStats.formats.all;
   if (!me) return '';
   if (!all || !all.played) return `<div class="empty"><b>${all ? 'No stats yet' : 'Loading your stats…'}</b>${all ? 'Your record shows up after your first completed match.' : ''}</div>`;
-  const t = myStats.formats[statsFmt];
-  const filters = `<div class="seg fseg" role="group" aria-label="Match format">${['all', '1v1', '2v1', '2v2'].map(f => `<button type="button" class="${statsFmt === f ? 'on' : ''}" aria-pressed="${statsFmt === f}" data-act="sfmt" data-f="${f}">${f === 'all' ? 'All' : f}</button>`).join('')}</div>`;
+  const t = myStats.formats[statsFmt] || {played: 0};   // an older database may not send every format
+  const filters = `<div class="seg fseg" role="group" aria-label="Match format">${['all', '1v1', '2v1', '1v2', '2v2'].map(f => `<button type="button" class="${statsFmt === f ? 'on' : ''}" aria-pressed="${statsFmt === f}" data-act="sfmt" data-f="${f}">${f === 'all' ? 'All' : f}</button>`).join('')}</div>`;
   const wrap = inner => `<div class="card statcard">${section('Your stats', {body: `<div class="sec-body">${filters}${inner}</div>`})}</div>`;
   if (!t.played) return wrap(`<p class="mute">No completed ${statsFmt} matches yet.</p>`);
   const pct = r => Math.round(100 * rate(r)) + '%';
@@ -51,7 +51,7 @@ function renderStats() {
   const tile = (value, label) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
   const streak = t.streak ? `${t.streak.count} ${t.streak.result === 'W' ? 'win' : t.streak.result === 'L' ? 'loss' : 'draw'}${t.streak.count === 1 ? '' : t.streak.result === 'L' ? 'es' : 's'}` : '–';
   const table = (key, title, list) => {
-    if (!list.length) return `<h3 class="stat-h">${title}</h3><p class="mute small">${key === 'partners' && statsFmt === '1v1' ? 'Singles have no partners.' : 'Nothing yet.'}</p>`;
+    if (!list.length) return `<h3 class="stat-h">${title}</h3><p class="mute small">${key === 'partners' && (statsFmt === '1v1' || statsFmt === '1v2') ? 'You played alone, so there are no partners.' : 'Nothing yet.'}</p>`;
     const sort = statsSort[key], rows = topRows(list, sort), extra = rows.length - SHOWN_ROWS;
     const th = (col, label) => `<th aria-sort="${sort.col === col ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none'}"><button type="button" class="sortb ${sort.col === col ? 'on' : ''}" data-act="ssort" data-t="${key}" data-c="${col}">${label}<i>${sort.col === col ? (sort.dir < 0 ? '▼' : '▲') : ''}</i></button></th>`;
     return `<h3 class="stat-h">${title}</h3><div data-top="${key}"><table class="stand"><tr><th class="name">Player</th>${th('played', 'P')}${th('won', 'W')}${th('rate', 'Win%')}</tr>${(statsMore[key] ? rows : rows.slice(0, SHOWN_ROWS)).map(x => `<tr><td class="name">${esc(x.name)}</td><td>${x.played}</td><td>${x.won}</td><td>${pct(x)}</td></tr>`).join('')}</table>${extra > 0 ? `<button type="button" class="ghost act" data-act="smore" data-t="${key}" aria-expanded="${statsMore[key]}">${statsMore[key] ? 'Show less' : `Show ${extra} more`}</button>` : ''}</div>`;

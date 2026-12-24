@@ -157,6 +157,15 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T272 Page: per-screen fetching, caching, patched saves, View more
 - [ ] T273 Call counts before/after, all tests, release on user go-ahead
 
+## Phase 28: Roadmap phase 4 (2026-12-23)
+- [x] T280 Browser tests in `tests/e2e/` with a one-command runner
+- [x] T281 Migration 36: `restore_match`, `recent_players` (+ tests)
+- [x] T282 Bottom bar, Manage mode, undo
+- [x] T283 New session: venue, recent players, same as last time, duration chips
+- [x] T283a Venues table, optional title, card layout (migration 37)
+- [x] T283b Courts, court types, location, venue manager (migration 38); 2v1 / 1v2 split
+- [x] T284 Tests, phone width check, released on user go-ahead (with 2v2 / 1v1 / 1v2 switch, expired-login fix, card action layout)
+
 ## Change Log
 - 2026-12-23: Phase 26 released (migrations 32 to 34): card results, own stats screen with format filters and sortable tables.
 - 2026-12-23: Phase 24 released (migrations 30 and 31, function redeployed).

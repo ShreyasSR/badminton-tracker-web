@@ -81,6 +81,7 @@
 A visitor makes 1 call on opening and 1 a minute, before and after.
 
 - **Payload**: about 9.4 KB per session. My sessions with 5 sessions: 47 KB. At 100 sessions (estimate): about 940 KB a load and 56 MB an hour before; about 94 KB, once, after. Stats: about 8 KB.
+- **Since phase 4**: tapping New session, or Edit session, makes 2 calls (`list_players`, `recent_players`) instead of 1. Deleting or restoring a match costs the write plus `get_attendance`, like a save.
 - **Watch**: the free plan includes a monthly download allowance (5 GB at the time of writing).
 
 ## D7: Spec Kit usage

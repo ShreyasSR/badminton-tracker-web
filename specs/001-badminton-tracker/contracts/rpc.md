@@ -66,6 +66,18 @@ Failure: `{ok:false, code, message, tokens?}` (`tokens` only when the model was 
 
 | `my_sessions(p_token, p_limit, p_offset)` | view_sessions | replaces the one-argument form; newest first, finished and back-dated only; `p_limit` 1 to 101 (default 10). |
 
+| `restore_match(p_token, p_match_id, p_expected_version)` | delete_matches | re-inserts a deleted match from history (same id and time); versioned as `match_added`. |
+| `recent_players(p_token)` | add_sessions | `{last:[{id,username,display_name}], recent:[…]}` from the caller's latest sessions; active users only. |
+
+Venues (2026-12-23): `create_session` and `update_session` take `p_venue` (name; on update `null` keeps, `''` removes); session payloads carry `session.venue`; `recent_players` also returns `venues` and `last_venue`. Titles may be empty.
+
+| `list_venues(p_token)` | manage_venues or add_sessions | `{venues:[{id,name,location,courts:[{id,name,type}]}], court_types:[name]}` |
+| `save_venue(p_token, p_id, p_name, p_location)` | manage_venues | `p_id` null adds; `invalid_input` `venue` / `venue_taken` / `location`. |
+| `save_court(p_token, p_id, p_venue_id, p_name, p_type)` | manage_venues | `p_id` null adds; `court` / `court_taken` / `court_type`. |
+| `delete_court(p_token, p_id)` | manage_venues | |
+
+`create_session` / `update_session` also take `p_court` (name; needs a venue). Session payloads carry `court`, `court_type`, `venue_location` (signed-in only). `my_stats` formats: `all, 1v1, 2v1, 1v2, 2v2`.
+
 ## History
 | function | permission (scope) | returns |
 |---|---|---|
