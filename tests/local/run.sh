@@ -10,6 +10,16 @@ export NODE_PATH=$ROOT/tests/node_modules
 C=$(docker ps --format '{{.Names}}' | grep supabase_db | head -1)
 [[ -n $C ]] || { echo "local stack is not running: supabase start"; exit 1 }
 REST=${C/supabase_db_/supabase_rest_}
+# one run at a time: runs share the main database and the worker names
+LOCK=/tmp/$C.tests.lock
+if ! mkdir $LOCK 2>/dev/null; then
+  pid=$(cat $LOCK/pid 2>/dev/null)
+  if [[ -z $pid ]] || kill -0 $pid 2>/dev/null; then
+    echo "another test run is in progress (pid ${pid:-unknown}); if not, remove $LOCK"; exit 1
+  fi
+  rm -f $LOCK/pid # left behind by a run that was killed
+fi
+echo $$ > $LOCK/pid
 q() { docker exec -i $C psql -U postgres -d ${2:-postgres} -q -v ON_ERROR_STOP=1 >/dev/null < $1 }
 TESTS=($@); [[ $# -gt 0 ]] || TESTS=($T/e2e*.js(on:t:r))
 POOL=(${TESTS:#e2e12})
@@ -24,7 +34,7 @@ stop_workers() {
     docker exec $C dropdb -U supabase_admin --if-exists --force bt_test_$i
   done
 }
-trap stop_workers EXIT
+trap 'stop_workers; rm -rf $LOCK' EXIT
 trap 'exit 130' INT TERM
 
 start_worker() {
