@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') || b).textContent.trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -73,7 +79,7 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   ok('admin logged in');
 
   // ---- New session: search picker ----
-  click(w, btn(w, 'New session'));
+  click(w, btnStarts(w, 'New session'));
   await until(w, () => all(w).querySelector('[data-in=q]'), 'new session form');
   const sections = [...all(w).querySelectorAll('.section .sec-head h2')].map(h => h.textContent);
   assert(sections.includes('Details') && sections.includes('Players'), 'new session has Details and Players sections: ' + sections);
@@ -148,12 +154,12 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   await until(w, () => fmt() === '1 of 3', 'pair filter');
   ok('Pair filter "ZZ One & ZZ Two" (same team) -> ' + fmt() + ' match');
   // history narrowed by the same filter
-  click(w, btn(w, 'History', card(w, 'Badminton ')));
+  click(w, btn(w, 'Change log', card(w, 'Badminton ')));
   await until(w, () => card(w, 'Badminton ').querySelector('.h .diff'), 'history rows');
   const hrows = card(w, 'Badminton ').querySelectorAll('.h');
   assert(hrows.length === 1, 'history narrowed to the pair\'s match, got ' + hrows.length);
   ok('History panel is narrowed by the active filter (1 entry)');
-  click(w, btn(w, 'Hide history', card(w, 'Badminton ')));
+  click(w, btn(w, 'Hide change log', card(w, 'Badminton ')));
   click(w, btn(w, 'Clear', card(w, 'Badminton ')));
   await until(w, () => fmt() === '3', 'cleared');
 
@@ -190,20 +196,20 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   await until(w, () => card(w, 'Badminton ').querySelectorAll('.pcard').length === 5, '5 chips');
   assert(card(w, 'Badminton ').querySelectorAll('.pcard .x').length === 1, 'new player is removable');
   click(w, btn(w, 'Save', card(w, 'Badminton ')));
-  await until(w, () => txt(w, card(w, 'Badminton ')).includes('5 players'), 'player added');
+  await until(w, () => /Standings\s*5/.test(txt(w, card(w, 'Badminton '))), 'player added');
   ok('added ZZ Five to the running session using search');
 
   // ---- scheduled sessions ----
   const w3 = await load();
   await until(w3, () => txt(w3).length > 0, 'w3 render');
   await login(w3, 'zz_ui_root');
-  click(w3, btn(w3, 'New session'));
+  click(w3, btnStarts(w3, 'New session'));
   await until(w3, () => all(w3).querySelector('[data-act=wmode][data-w=later]'), 'super admin sees schedule option');
   ok('super admin sees "Schedule for later"');
   const w4 = await load();
   await until(w4, () => txt(w4).length > 0, 'w4 render');
   await login(w4, 'zz_ui_admin');
-  click(w4, btn(w4, 'New session'));
+  click(w4, btnStarts(w4, 'New session'));
   await until(w4, () => all(w4).querySelector('[data-in=q]'), 'admin new session');
   assert(!all(w4).querySelector('[data-act=wmode]'), 'plain admin has no schedule option');
   ok('plain admin does not see the schedule option');
@@ -221,7 +227,8 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   setv(w3, all(w3).querySelector('[data-in=start]'), li(when));
   click(w3, btn(w3, 'Schedule session'));
   await until(w3, () => card(w3, 'Scheduled Cup'), 'scheduled session listed');
-  const sc = card(w3, 'Scheduled Cup');
+  click(w3, w3.document.querySelector('[data-tab=live]'));
+  const sc = [...all(w3).querySelectorAll('[data-card]')].find(d => d.querySelector('h3').textContent.startsWith('Scheduled Cup'));
   assert(sc.querySelector('.badge.soon') && /Starts in 2d/.test(sc.querySelector('.badge.soon').textContent), 'badge says Starts in 2d…: ' + sc.querySelector('.badge').textContent);
   assert([...all(w3).querySelectorAll('h2.group-title')].some(h => h.textContent === 'Upcoming'), 'Upcoming heading');
   assert(!btn(w3, 'Add match', sc), 'no Add match before start');
@@ -239,23 +246,26 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   await until(w3, () => card(w3, 'Scheduled Cup 2'), 'renamed');
   ok('owner renamed the upcoming session (versioned)');
   click(w3, btn(w3, 'Cancel session', card(w3, 'Scheduled Cup 2'))); click(w3, btn(w3, 'Tap to confirm', card(w3, 'Scheduled Cup 2')));
-  await until(w3, () => !card(w3, 'Scheduled Cup'), 'cancelled');
+  await until(w3, () => !card(w3, 'Scheduled Cup').querySelector('[data-act=close]'), 'cancelled');
+  click(w3, w3.document.querySelector('[data-tab=live]'));
+  await until(w3, () => ![...w3.document.querySelectorAll('#view [data-card] h3')].some(h => h.textContent.startsWith('Scheduled Cup')), 'off the list');
   ok('upcoming session can be cancelled');
 
   // ---- close the live session, then admin page layout ----
   click(w, btn(w, 'Close session', card(w, 'Badminton '))); click(w, btn(w, 'Tap to confirm', card(w, 'Badminton ')));
-  await until(w, () => !card(w, 'Badminton '), 'closed');
+  await until(w, () => !card(w, 'Badminton ').querySelector('[data-act=close]'), 'closed');
+  click(w, w.document.querySelector('[data-tab=live]'));
+  await until(w, () => ![...w.document.querySelectorAll('#view [data-card] h3')].some(h => h.textContent.startsWith('Badminton ')), 'off the live list');
   ok('closed the session');
   const wad = await load('admin.html');
   await until(wad, () => wad.document.getElementById('lf'), 'admin login form');
   setv(wad, wad.document.getElementById('lu'), 'zz_ui_root'); setv(wad, wad.document.getElementById('lp'), 'uitest-pass');
   wad.document.getElementById('lf').dispatchEvent(new wad.Event('submit', {bubbles: true, cancelable: true}));
-  await until(wad, () => wad.document.querySelector('[data-ed]'), 'admin users list');
-  click(wad, wad.document.querySelector('[data-ed]'));
-  await until(wad, () => wad.document.querySelector('.form-actions [data-sv]'), 'admin edit row');
-  const ab = [...wad.document.querySelectorAll('.form-actions')].pop().querySelectorAll('button');
-  assert(ab[0].textContent === 'Cancel' && ab[1].textContent === 'Save', 'admin edit footer Cancel then Save');
-  ok('admin page uses the same footer layout (Cancel, then Save)');
+  await until(wad, () => wad.document.querySelector('.urow'), 'admin users list');
+  click(wad, wad.document.querySelector('.urow'));
+  await until(wad, () => wad.document.getElementById('save'), 'person page');
+  assert(!wad.document.getElementById('us') && wad.document.getElementById('en') && wad.document.getElementById('reset'), 'own page replaces the list');
+  ok('tapping a person opens their page');
   // ================= round 2 =================
   // 5. refresh interval
   assert(w.eval('REFRESH_MS') === 60000, 'poll interval is 60000 ms');
@@ -282,12 +292,14 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   assert(!btn(w3, 'Manage users'), 'no "Manage users" button');
   ok('super admin: "Manage users" is a list row with description and chevron: "' + txt(w3, row) + '"');
   click(w4, w4.document.querySelector('[data-tab=account]'));
-  await until(w4, () => w4.document.querySelector('.menu-row'), 'account rows (admin)');
-  assert(/Add and update players/.test(w4.document.querySelector('.menu-row').textContent), 'admin description');
-  ok('admin sees the row too: "' + txt(w4, w4.document.querySelector('.menu-row')) + '"');
+  await until(w4, () => w4.document.querySelector('a.menu-row'), 'account rows (admin)');
+  assert(/Add and update players/.test(w4.document.querySelector('a.menu-row').textContent), 'admin description');
+  ok('admin sees the row too: "' + txt(w4, w4.document.querySelector('a.menu-row')) + '"');
   click(w2, w2.document.querySelector('[data-tab=account]'));
   await until(w2, () => btn(w2, 'Log out'), 'player account');
-  assert(!w2.document.querySelector('.menu-row'), 'player has no admin rows');
+  assert(!w2.document.querySelector('a.menu-row') && !w2.document.querySelector('[data-act=venues]'), 'player has no admin rows');
+  assert(!w2.document.getElementById('pf') && w2.document.querySelector('[data-act=pwopen] .chev'), 'passcode form is folded into a row');
+  click(w2, w2.document.querySelector('[data-act=pwopen]'));
   ok('player sees no administration rows');
 
   // 8. add a missing user from the picker
@@ -338,20 +350,24 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   await until(wp, () => wp.document.getElementById('lf'), 'admin.html login');
   setv(wp, wp.document.getElementById('lu'), 'zz_ui_admin'); setv(wp, wp.document.getElementById('lp'), 'uitest-pass');
   wp.document.getElementById('lf').dispatchEvent(new wp.Event('submit', {bubbles: true, cancelable: true}));
-  await until(wp, () => wp.document.querySelector('[data-ed]'), 'admin.html as admin');
-  assert(!wp.document.querySelector('[data-rm]'), 'admin has no Delete buttons');
-  assert([...wp.document.querySelectorAll('#ar option')].map(o => o.value).join() === 'player', 'admin can only add players');
-  assert(![...wp.document.querySelectorAll('h2')].some(h => h.textContent === 'Roles'), 'no Roles card for admin');
+  await until(wp, () => wp.document.querySelector('.urow'), 'admin.html as admin');
   const names = [...wp.document.querySelectorAll('.urow b')].map(b => b.textContent);
   assert(!names.includes('ZZ Root') && !names.includes('ZZ Admin'), 'admin does not see admins/super admins');
-  ok('admin.html as admin: players only, no Delete, only Player role, no Roles card');
+  assert(!wp.document.querySelector('.urow .badge') && !wp.document.querySelector('details.roles') && !wp.document.getElementById('lo'), 'no role tags for players, no roles list, no second log out');
+  click(wp, wp.document.getElementById('add'));
+  assert([...wp.document.querySelectorAll('#ar option')].map(o => o.value).join() === 'player', 'admin can only add players');
+  click(wp, wp.document.querySelector('.modal [data-close]')); click(wp, wp.document.querySelector('.urow'));
+  assert(wp.document.getElementById('active') && !wp.document.getElementById('del'), 'admin can deactivate but not delete');
+  ok('admin.html as admin: players only, Deactivate but no Delete, only Player role');
   const wr = await load('admin.html');
   await until(wr, () => wr.document.getElementById('lf'), 'admin.html login root');
   setv(wr, wr.document.getElementById('lu'), 'zz_ui_root'); setv(wr, wr.document.getElementById('lp'), 'uitest-pass');
   wr.document.getElementById('lf').dispatchEvent(new wr.Event('submit', {bubbles: true, cancelable: true}));
-  await until(wr, () => wr.document.querySelector('[data-rm]'), 'admin.html as root');
+  await until(wr, () => wr.document.querySelector('.urow'), 'admin.html as root');
+  assert(wr.document.querySelector('.urow .badge') && wr.document.querySelector('details.roles'), 'admins are tagged; roles list folded');
+  click(wr, wr.document.getElementById('add'));
   assert([...wr.document.querySelectorAll('#ar option')].length === 3, 'super admin can add any role');
-  ok('admin.html as super admin: Delete buttons and all roles available');
+  ok('admin.html as super admin: tags for admins and all roles available');
   process.exit(0);
 
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

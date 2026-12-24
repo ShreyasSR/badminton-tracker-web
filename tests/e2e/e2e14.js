@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') ? b.querySelector('.nm').textContent : b.textContent).trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -97,48 +103,65 @@ const refreshNow = async (w, cond, label) => { await sleep(300); click(w, btn(w,
 
 
 const titleOf = c => c.querySelector('h3 .ttl-t').textContent;
-const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
+const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
 (async () => {
   const w = await load(); await until(w, () => txt(w).length > 0, 'render'); await login(w, 'zz_ui_admin');
   click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=q]'), 'form'); await sleep(700);
   setv(w, all(w).querySelector('[data-in=title]'), 'Badminton M5');
   for (const q of ['zz_ui_admin', 'zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3', 'zz_ui_p4', 'zz_ui_p5']) { const real = () => results(all(w)).filter(b => !b.classList.contains('add-new') && b.textContent.includes(q)); for (let i = 0; i < 100 && !real().length; i++) { await search(w, all(w), q); await sleep(150); } click(w, real()[0]); }
   click(w, btn(w, 'Start session')); await until(w, () => all(w).querySelector('[data-card]'), 'created');
-  const c = () => [...all(w).querySelectorAll('[data-card]')].find(x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton M5');
+  const c = () => enter(w, x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton M5');
   const q = s => c().querySelector(s), qa = s => [...c().querySelectorAll(s)];
   const team = x => qa('.tscore.' + x + ' .tpill .nm').map(e => e.textContent).join(' & '), teams = () => team('A') + ' | ' + team('B');
   await until(w, () => btn(w, 'Check in all', c()), 'att'); click(w, btn(w, 'Check in all', c())); await until(w, () => !btn(w, 'Check in all', c()), 'in');
-  const mine = () => q('[data-pre][data-kind=mine]');
-  const tick = v => { const x = mine(); x.checked = v; x.dispatchEvent(new w.Event('change', {bubbles: true})); };
-  const add = async (names, sa, sb, n) => { click(w, q('[data-act=add]')); for (const nm of names) click(w, chip(w, c(), nm)); setv(w, q('[data-in=sa]'), sa); setv(w, q('[data-in=sb]'), sb); click(w, q('[data-act=savematch]')); await until(w, () => qa('.m').length === n && !q('.sheet'), 'match ' + n); };
+  const reopen = () => { click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]')); };
+  const tick = v => { w.localStorage.setItem('bt-preselect', v ? '1' : '0'); reopen(); };
+  const add = async (names, sa, sb, n) => { click(w, w.document.querySelector('#nav [data-add]')); for (const nm of names) click(w, chip(w, c(), nm)); setv(w, q('[data-in=sa]'), sa); setv(w, q('[data-in=sb]'), sb); click(w, q('[data-act=savematch]')); await until(w, () => qa('.m').length === n && !q('.sheet'), 'match ' + n); };
 
-  click(w, q('[data-act=add]'));
-  assert(mine() && mine().disabled && !mine().checked && /haven't played in this session yet/.test(txt(w, q('.sheet'))), 'disabled before I have played');
-  ok('6 players: "Pre-select my last match" is disabled with the reason before you have played');
+  w.localStorage.removeItem('bt-preselect');
+  click(w, w.document.querySelector('#nav [data-add]'));
+  assert(teams() === ' | ' && !q('[data-pre]'), 'nothing to preselect before I have played');
+  ok('6 players: nothing is preselected before you have played');
   click(w, q('.sheet [data-act=cancel]'));
+  w.localStorage.setItem('bt-preselect', '0');
   await add(['ZZ Admin', 'ZZ One', 'ZZ Two', 'ZZ Three'], '21', '12', 1);
   await add(['ZZ Four', 'ZZ One', 'ZZ Two', 'ZZ Three'], '21', '15', 2);   // the latest match does not include me
-  click(w, q('[data-act=add]'));
-  assert(!mine().disabled && !mine().checked && teams() === ' | ', 'off by default: nothing selected');
-  tick(true);
-  assert(teams() === 'ZZ Admin & ZZ One | ZZ Three & ZZ Two', 'my last match, not the newest one: ' + teams());
+  click(w, w.document.querySelector('#nav [data-add]'));
+  assert(teams() === ' | ', 'preference off: nothing selected');
+  w.localStorage.removeItem('bt-preselect'); reopen();
+  assert(teams() === 'ZZ Admin & ZZ One | ZZ Three & ZZ Two', 'on by default, my last match not the newest one: ' + teams());
   assert(qa('.pgrid .chip').length === 2, 'the other players stay in the list');
-  ok('ticking it selects my last match (' + teams() + '), not the newest match I did not play');
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]'));
-  assert(mine().checked && teams() === 'ZZ Admin & ZZ One | ZZ Three & ZZ Two', 'remembered on open');
-  tick(false); click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]')); assert(teams() === ' | ', 'off again');
-  ok('the choice is remembered; switched off, nothing is selected');
-  click(w, q('.sheet [data-act=cancel]')); click(w, btn(w, 'Check out', row(c(), 'ZZ Two'))); await until(w, () => row(c(), 'ZZ Two').querySelector('.st.away'), 'away');
-  click(w, q('[data-act=add]')); assert(mine().disabled && /ZZ Two is not checked in/.test(txt(w, q('.sheet'))), 'disabled when a player left');
-  ok('disabled with the reason when a player from that match is not checked in');
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]'));
+  ok('by default my last match is selected (' + teams() + '), not the newest match I did not play');
+  tick(false); assert(teams() === ' | ', 'off again');
+  ok('switched off, nothing is selected');
+  tick(true); click(w, q('.sheet [data-act=cancel]')); click(w, btn(w, 'Check out', row(c(), 'ZZ Two'))); await until(w, () => row(c(), 'ZZ Two').querySelector('.st.away'), 'away');
+  assert(/ZZ Two checked out/.test(txt(w, q('.snack'))), 'undo offered');
+  click(w, w.document.querySelector('#nav [data-add]')); assert(teams() === ' | ', 'nothing selected when a player left');
+  ok('nothing is preselected when a player from that match has left');
+  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=cundo]')); await until(w, () => !row(c(), 'ZZ Two').querySelector('.st.away'), 'undone');
+  assert(!/2 batches/.test(txt(w, row(c(), 'ZZ Two'))), 'original times kept');
+  ok('Undo puts a checked-out player back with the same times');
+  click(w, btn(w, 'Check out', row(c(), 'ZZ Two'))); await until(w, () => row(c(), 'ZZ Two').querySelector('.st.away'), 'away again');
+  w.localStorage.setItem('bt-preselect', '0');
+  click(w, w.document.querySelector('#nav [data-add]'));
   const avail = qa('.pgrid .chip'); for (let i = 0; i < 4; i++) click(w, qa('.pgrid .chip')[0]);
   assert(qa('.tscore.A .tpill').length === 2 && qa('.tscore.B .tpill').length === 2, 'two a side');
-  assert(qa('.pgrid .chip').every(b => b.disabled) && /Both teams are full/.test(txt(w, q('.sheet'))), 'the rest are inactive');
+  assert(qa('.pgrid .chip').every(b => b.disabled) && qa('.pgrid .chip')[0].closest('[hidden]'), 'the player list closes');
   click(w, qa('.pgrid .chip')[0]); assert(qa('.tpill').length === 4 && qa('.tscore.B .tpill').length === 2, 'a fifth player cannot be added');
   assert(qa('[data-act=mwin]').map(b => b.textContent).join() === 'Mark winner,Mark winner', 'clear winner labels');
   click(w, q('[data-act=mwin][data-side=b]')); assert(qa('[data-act=mwin]').map(b => b.textContent).join() === 'Mark winner,Winner ✓', 'chosen side marked');
-  assert(q('.tpill .trem svg') && q('.tpill').classList.contains('A'), 'cross is inside the pill');
-  ok('max two a side (the rest go inactive), winner labels are clear, the cross is inside the pill');
+  assert(!q('.tpill .trem') && !q('.sheet .gear'), 'no cross or gear in the form');
+  q('.tscore.A .tpill button').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  const items = () => qa('.slotbox button').map(b => b.textContent);
+  assert(q('.slotbox h3').textContent === 'Replace ' + team('A').split(' & ')[0] + ' with' && qa('.slotbox [data-act=swapin]').length === qa('.pgrid .chip').length && items().filter(t => /^Switch with /.test(t)).length === 2 && !items().some(t => /^Move to/.test(t)) && !q('.slotbox .danger') && items().includes('Remove from match'), 'picker: ' + items());
+  const before = teams(); click(w, qa('.slotbox [data-act=swapin]')[0]); assert(teams() !== before && !q('.slotbox') && qa('.tpill').length === 4, 'swapped in: ' + teams());
+  const hid = () => q('.tscores').hidden;
+  assert(!hid() && q('.ptools [data-act=mswap]'), 'Swap partners sits beside Players');
+  click(w, q('[data-act=mclear]')); assert(hid() && q('[data-act=savematch]').textContent === 'Choose a line-up', 'no empty team boxes');
+  for (let i = 0; i < 4; i++) click(w, qa('.pgrid .chip')[0]);
+  const set = () => [team('A'), team('B')].sort().join(' | '), seen = [set()];
+  for (let i = 0; i < 2; i++) { click(w, q('[data-act=mswap]')); seen.push(set()); }
+  click(w, q('[data-act=mswap]')); assert(new Set(seen).size === 3 && set() === seen[0], 'three pairings in a cycle: ' + seen.join(' / '));
+  ok('max two a side (the rest go inactive), winner labels are clear, the name opens a picker, Swap partners cycles the three pairings');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

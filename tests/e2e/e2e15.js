@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') ? b.querySelector('.nm').textContent : b.textContent).trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -97,32 +103,32 @@ const refreshNow = async (w, cond, label) => { await sleep(300); click(w, btn(w,
 
 
 const titleOf = c => c.querySelector('h3 .ttl-t').textContent;
-const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
+const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
 (async () => {
   const w = await load(); await until(w, () => txt(w).length > 0, 'render'); await login(w, 'zz_ui_admin');
   click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=q]'), 'form'); await sleep(700);
   setv(w, all(w).querySelector('[data-in=title]'), 'Badminton S15');
   for (const q of ['zz_ui_admin', 'zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3']) { const real = () => results(all(w)).filter(b => !b.classList.contains('add-new') && b.textContent.includes(q)); for (let i = 0; i < 100 && !real().length; i++) { await search(w, all(w), q); await sleep(150); } click(w, real()[0]); }
   click(w, btn(w, 'Start session')); await until(w, () => all(w).querySelector('[data-card]'), 'created');
-  const c = () => [...all(w).querySelectorAll('[data-card]')].find(x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton S15');
+  const c = () => enter(w, x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton S15');
   const q = s => c().querySelector(s), qa = s => [...c().querySelectorAll(s)];
-  const order = () => qa(':scope > .section > .sec-head h2').map(h => h.textContent.split(' ')[0].replace(/[0-9\/]+.*$/, '').trim());
+  const order = () => qa(':scope > .section > .sec-head h2, :scope > .mg > .section > .sec-head h2, :scope > .nm > .section > .sec-head h2').map(h => h.textContent.split(' ')[0].replace(/[0-9\/]+.*$/, '').trim());
   await until(w, () => btn(w, 'Check in all', c()), 'att');
-  assert(order()[0].startsWith('Attendance'), 'before the first match, check-in is on top: ' + order());
-  assert(!q('.res-top') && !q('.res-me') && qa('.faces span').length === 4, 'no result yet, four initials');
+  assert([...qa('button')].some(b => b.textContent === 'Check in players') && q('.mg .att-row'), 'attendance is under Manage, with a shortcut before the first match');
+  assert(!q('.res-top') && !q('.res-me') && !q('.faces'), 'no result yet, no avatars on the session screen');
   click(w, btn(w, 'Check in all', c())); await until(w, () => !btn(w, 'Check in all', c()), 'in');
-  const add = async (a, b, sa, sb, n) => { click(w, q('[data-act=add]')); for (const nm of a) click(w, chip(w, c(), nm)); for (const nm of b) put(w, c(), nm, 'B'); setv(w, q('[data-in=sa]'), sa); setv(w, q('[data-in=sb]'), sb); click(w, q('[data-act=savematch]')); await until(w, () => qa('.m').length === n && !q('.sheet'), 'match ' + n); };
+  const add = async (a, b, sa, sb, n) => { click(w, w.document.querySelector('#nav [data-add]')); for (const nm of a) click(w, chip(w, c(), nm)); for (const nm of b) put(w, c(), nm, 'B'); setv(w, q('[data-in=sa]'), sa); setv(w, q('[data-in=sb]'), sb); click(w, q('[data-act=savematch]')); await until(w, () => qa('.m').length === n && !q('.sheet'), 'match ' + n); };
   await add(['ZZ Admin', 'ZZ One'], ['ZZ Two', 'ZZ Three'], '21', '12', 1);
   await add(['ZZ Admin', 'ZZ One'], ['ZZ Two', 'ZZ Three'], '21', '15', 2);
   await add(['ZZ Admin', 'ZZ One'], ['ZZ Two', 'ZZ Three'], '21', '19', 3);
   await add(['ZZ Admin', 'ZZ Two'], ['ZZ One', 'ZZ Three'], '10', '21', 4);
-  const o = order(); assert(/Standings/.test(o[0]) && /Matches/.test(o[1]) && /Attendance/.test(o[2]), 'order: standings, matches, attendance: ' + o);
-  ok('session page order: standings, matches, attendance (attendance was on top before the first match)');
-  assert(/^You 3–1 · \+6 pts$/.test(txt(w, q('.res-me'))) && /🏆 ZZ One · 4 wins of 4/.test(txt(w, q('.res-top'))), 'card result: ' + txt(w, q('.res-top')) + ' / ' + txt(w, q('.res-me')));
-  ok('card shows "' + txt(w, q('.res-top')).trim() + '" and "' + txt(w, q('.res-me')).trim() + '"');
+  const o = order(); assert(/Attendance/.test(o[0]) && /Standings/.test(o[1]) && /Matches/.test(o[2]), 'order: attendance (Manage), standings, matches: ' + o);
+  ok('session page order: attendance (under Manage), standings, matches');
+  assert(/^You 3–1 · \+6 pts$/.test(txt(w, q('.res-me'))) && !q('.res-top') && !q('.counts'), 'own result only: ' + txt(w, q('.res-me')));
+  ok('session screen shows only "' + txt(w, q('.res-me')).trim() + '" above the standings');
   assert(q('.admins'), 'admins line inside the opened card');
-  click(w, q('.session-head')); assert(!q('.admins') && q('.res-me') && q('.faces'), 'collapsed card keeps the result, drops admins');
-  ok('collapsed card: result and initials, no admins line');
+  click(w, w.document.querySelector('[data-tab=live]')); { const sum = all(w).querySelector('[data-card].sum'); assert(!sum.querySelector('.admins') && sum.querySelector('.res-me') && sum.querySelectorAll('.faces span').length === 4 && sum.querySelector('.faces span').className === 'me' && new Set([...sum.querySelectorAll('.faces span')].map(x => x.className)).size === 4 && [...sum.querySelectorAll('.faces span')].every(x => /^[A-Z][A-Za-z]$/.test(x.textContent)) && new Set([...sum.querySelectorAll('.faces span')].map(x => x.textContent)).size === 4 && /Leading: ZZ One · 4–0/.test(sum.textContent) && !sum.textContent.includes('🏆') && sum.querySelector('[data-act=cardadd]'), 'list card: ' + sum.textContent); }
+  ok('list card: result and initials, no admins line');
 
   assert(w.document.querySelector('[data-tab=stats] svg') && w.document.querySelector('[data-tab=stats]').textContent.trim() === 'Stats', 'graph icon with a label');
   click(w, w.document.querySelector('[data-tab=stats]'));
@@ -130,14 +136,18 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   await until(w, () => st(), 'stats card');
   const tiles = [...st().querySelectorAll('.tile b')].map(b => b.textContent).join();
   assert(tiles === '75%,3–1,+6', 'tiles: ' + tiles);
-  assert([...st().querySelectorAll('.form i')].map(i => i.textContent).join('') === 'LWWW', 'form newest first');
+  assert([...st().querySelectorAll('.form i')].map(i => i.textContent).join('') === 'WWWL', 'form oldest to newest');
   assert(/Current streak: 1 loss · Best winning streak: 3 · 4 matches in 1 session/.test(txt(w, st())), txt(w, st()));
   const callouts = [...st().querySelectorAll('.callout')].map(x => x.textContent.replace(/\s+/g, ' '));
-  assert(/Best partner.*ZZ One.*3 of 3 won/.test(callouts[0]) && /Toughest opponent.*ZZ Three.*3 of 4/.test(callouts[1]), 'callouts: ' + callouts);
+  assert(/Best partner.*ZZ One.*You've won 3 of 3/.test(callouts[0]) && callouts.length === 1, 'a beaten-75% opponent is not "toughest": ' + callouts);
+  assert(!/Win rate by session/.test(st().textContent) && /point difference/.test(st().textContent), 'under five sessions: no trend');
+  w.eval("myStats.formats.all.trend = [{at: '2026-01-01T10:00:00Z', played: 4, won: 1}, {at: '2026-01-08T10:00:00Z', played: 4, won: 3}, {at: '2026-01-15T10:00:00Z', played: 2, won: 1}, {at: '2026-01-22T10:00:00Z', played: 2, won: 2}, {at: '2026-01-29T10:00:00Z', played: 1, won: 0}]; render()");
+  assert([...st().querySelectorAll('.trend b')].map(b => b.textContent).join() === '25,75,50,100,0', 'trend oldest first');
   assert(st().querySelectorAll('table').length === 2, 'partners and opponents');
-  ok('Your stats screen: 75% · 3–1 · +6, form LWWW, streaks, best partner, toughest opponent and both tables');
+  ok('Your stats screen: 75% · 3–1 · +6, form LWWW, streaks, best partner, no false toughest opponent and both tables');
   const fmtBtn = f => st().querySelector(`[data-act=sfmt][data-f="${f}"]`);
-  assert([...st().querySelectorAll('[data-act=sfmt]')].map(b => b.textContent).join() === 'All,1v1,2v1,1v2,2v2', 'filters');
+  assert([...st().querySelectorAll('[data-act=sfmt]')].map(b => b.textContent).join() === 'All,Singles,Doubles', 'filters');
+  click(w, st().querySelector('[data-act=sfmore]')); assert([...st().querySelectorAll('[data-act=sfmt]')].map(b => b.textContent).join() === 'All,Singles,Doubles,2v1,1v2', 'More reveals the rare formats');
   const col = (k, i) => [...st().querySelectorAll(`[data-top="${k}"] tr`)].slice(1).map(r => r.cells[i].textContent);
   const head = (k, c) => st().querySelector(`[data-top="${k}"] [data-c="${c}"]`);
   assert(head('opponents', 'played').closest('th').getAttribute('aria-sort') === 'descending', 'P descending by default');
@@ -156,10 +166,10 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   click(w, more()); assert(rowsOf() === 10 && more().textContent === 'Show less', 'ten after show more');
   click(w, more()); assert(rowsOf() === 5, 'folded again');
   ok('tables show 5 rows, "Show 5 more" gives 10, "Show less" folds');
-  click(w, fmtBtn('1v1')); assert(/No completed 1v1 matches yet/.test(txt(w, st())) && !st().querySelector('.tiles'), 'empty format');
+  click(w, fmtBtn('1v1')); assert(/No completed singles matches yet/.test(txt(w, st())) && !st().querySelector('.tiles'), 'empty format');
   click(w, fmtBtn('2v2')); assert(st().querySelector('.tiles') && fmtBtn('2v2').classList.contains('on'), '2v2');
   click(w, fmtBtn('all'));
-  ok('All / 1v1 / 2v1 / 1v2 / 2v2 filter the whole screen; an empty format says so');
+  ok('All / Singles / Doubles / More (2v1, 1v2) filter the whole screen; an empty format says so');
   click(w, w.document.querySelector('[data-tab=mine]')); await until(w, () => /No finished sessions yet/.test(txt(w)) || all(w).querySelector('[data-card]'), 'mine');
   assert(!st(), 'My sessions no longer carries the stats'); ok('My sessions has sessions only');
 
@@ -168,7 +178,7 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   assert(!all(wp).querySelector('.statcard'), 'a player with no matches sees no stats');
   const wa = await load(); await until(wa, () => all(wa).querySelector('[data-card]'), 'anon');
   const ac = [...all(wa).querySelectorAll('[data-card]')].find(x => x.textContent.includes('Badminton S15'));
-  assert(ac.querySelector('.res-top') && !ac.querySelector('.res-me') && !all(wa).querySelector('.statcard') && !wa.document.querySelector('[data-tab=stats]'), 'visitor: winner only, no stats icon');
+  assert(ac.querySelector('.res-top') && !ac.querySelector('[data-act=cardadd]') && !ac.querySelector('.res-me') && !all(wa).querySelector('.statcard') && !wa.document.querySelector('[data-tab=stats]'), 'visitor: winner only, no stats icon');
   ok('visitors see the winner but no personal line or stats; a player with no matches sees no stats card');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

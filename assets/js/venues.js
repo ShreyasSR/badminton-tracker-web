@@ -35,8 +35,8 @@ function venueForm(v) {
 }
 function renderVenues() {
   const back = '<button class="ghost act" type="button" data-act="vback">‹ Account</button>';
-  if (!vm.data) return `<div class="card">${back}<h2>Venues and courts</h2><p class="${vm.err.top ? 'err' : 'mute'}">${esc(vm.err.top || 'Loading…')}</p></div>`;
-  return `<div class="card">${back}<h2>Venues and courts</h2>
+  if (!vm.data) return `<div class="page">${back}<p class="${vm.err.top ? 'err' : 'mute'}">${esc(vm.err.top || 'Loading…')}</p></div>`;
+  return `<div class="page">${back}
     ${vm.data.venues.map(v => section(esc(v.name), {count: v.courts.length || '', body: `<div class="sec-body">${venueForm(v)}<h3 class="stat-h">Courts</h3>${v.courts.map(c => courtForm(v.id, c)).join('') || '<p class="mute small">No courts yet.</p>'}${courtForm(v.id, null)}</div>`})).join('') || '<p class="mute">No venues yet.</p>'}
     ${section('New venue', {body: `<div class="sec-body">${venueForm(null)}</div>`})}</div>`;
 }

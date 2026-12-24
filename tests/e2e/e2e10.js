@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') ? b.querySelector('.nm').textContent : b.textContent).trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -109,9 +115,8 @@ const rows = c => [...c.querySelectorAll('.m')];
   await until(w, () => btn(w, 'Check in all', cr()), 'att'); click(w, btn(w, 'Check in all', cr())); await until(w, () => !btn(w, 'Check in all', cr()), 'in');
 
   click(w, btn(w, 'Add match', cr())); await until(w, () => cr().querySelector('[data-mseg]'), 'form');
-  const rl = cr().querySelector('[data-act=mlast]');
-  assert(rl && rl.disabled && rl.textContent.trim() === '' && rl.querySelector('svg'), 'Repeat last is shown with an icon and disabled when there are no matches yet');
-  ok('Add match: "Repeat last" (curved-arrow icon) is disabled while the session has no matches');
+  assert(!cr().querySelector('[data-act=mlast]') && cr().querySelector('[data-act=mclear]').textContent === 'Clear', 'one labelled Clear button');
+  ok('the form has a single labelled "Clear" button');
   chip(w, cr(), 'ZZ Three') && 0;
   put(w, cr(), 'ZZ One', 'A'); put(w, cr(), 'ZZ Two', 'A');
   put(w, cr(), 'ZZ Three', 'B'); put(w, cr(), 'ZZ Four', 'B');
@@ -121,11 +126,11 @@ const rows = c => [...c.querySelectorAll('.m')];
 
   // repeat icon on the match
   const rep = cr().querySelector('.m [data-act=mrepeat]');
-  assert(rep && rep.classList.contains('ibtn') && rep.querySelector('svg') && rep.textContent.trim() === '' && /Repeat/.test(rep.title), 'curved-arrow icon button with tooltip');
+  assert(rep && rep.classList.contains('rematch') && rep.querySelector('svg') && rep.textContent.trim() === 'Rematch', 'labelled Rematch button');
   const grp = cr().querySelector('.m .mfoot > .macts:last-child');
   assert(grp.contains(rep) && grp.contains(cr().querySelector('.m [data-act=editm]')) && grp.contains(cr().querySelector('.m [data-act=delm]')), 'repeat sits with the pencil and trash on the right');
   assert([...grp.querySelectorAll('button')].map(b => b.dataset.act).join() === 'mrepeat,editm,delm', 'order: repeat, edit, delete');
-  ok('every match has a repeat icon next to the pencil and trash (order: repeat, edit, delete)');
+  ok('every match has a Rematch button next to the pencil and trash (order: repeat, edit, delete)');
   click(w, rep); await until(w, () => cr().querySelector('[data-mseg]'), 'form from repeat');
   const teamText = (c, x) => 'Team ' + x + ' ' + [...c.querySelectorAll('.tscore.' + x + ' .tpill .nm')].map(e => e.textContent).join(' & ');
   const sideA = () => teamText(cr(), 'A'), sideB = () => teamText(cr(), 'B');
@@ -136,21 +141,11 @@ const rows = c => [...c.querySelectorAll('.m')];
   click(w, form(cr())); await until(w, () => rows(cr()).length === 2, 'repeated match saved');
   ok('the repeated match was saved in one more tap');
 
-  // different combination, then "Repeat last"
   click(w, btn(w, 'Add match', cr())); await until(w, () => cr().querySelector('[data-mseg]'), 'form 3');
-  const rl2 = cr().querySelector('[data-act=mlast]');
-  assert(!rl2.disabled && /ZZ One & ZZ Two vs ZZ Four & ZZ Three/.test(rl2.title), 'enabled; tooltip names the last match: ' + rl2.title);
-  put(w, cr(), 'ZZ One', 'A'); put(w, cr(), 'ZZ Three', 'B');      // a different selection
-  click(w, cr().querySelector('[data-act=mlast]'));
-  assert(/ZZ One & ZZ Two/.test(sideA()) && /ZZ Four & ZZ Three/.test(sideB()), 'Repeat last replaced the selection with the last match: ' + sideA() + ' / ' + sideB());
-  ok('"Repeat last" replaces whatever is selected with the last match\'s teams (' + sideA() + ' | ' + sideB() + ')');
-  const clr = cr().querySelector('[data-act=mclear]');
-  assert(clr && clr.textContent.trim() === '' && clr.querySelector('svg'), 'clear is an icon-only button');
-  click(w, clr);
-  assert(!/ZZ One/.test(sideA()) && !/ZZ Four/.test(sideB()) && /Team A/.test(txt(w, cr().querySelector('.side.A'))), 'teams are empty after Clear');
-  assert(cr().querySelectorAll('.side.A .tn, .side.B .tn').length === 0 || !/ZZ/.test(sideA() + sideB()), 'no players selected');
-  ok('Clear (icon only) empties both teams; Repeat last (icon only) fills them back');
-  click(w, cr().querySelector('[data-act=mlast]')); assert(/ZZ One & ZZ Two/.test(sideA()), 'repeat last after clear');
+  put(w, cr(), 'ZZ One', 'A'); put(w, cr(), 'ZZ Three', 'B');
+  click(w, cr().querySelector('[data-act=mclear]'));
+  assert(cr().querySelectorAll('.tpill').length === 0 && /Team A/.test(txt(w, cr().querySelector('.side.A'))), 'teams are empty after Clear');
+  ok('Clear empties both teams');
   click(w, btn(w, 'Cancel', cr()));
 
   // repeat works for a player not checked in right now
@@ -201,4 +196,4 @@ const rows = c => [...c.querySelectorAll('.m')];
   assert(!C(ws, 'Badminton Past'), 'not on the owner\'s Live tab either');
   ok('the past session is not on the public Live tab, nor on the owner\'s Live tab');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

@@ -28,10 +28,13 @@ function sessionHeading(g) {
   const venue = g.venue || '', title = g.title || '';
   const start = new Date(g.starts_at);
   const day = start.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short', ...(start.getFullYear() !== new Date().getFullYear() ? {year: 'numeric'} : {})});
+  const time = `${fmtT(g.starts_at)} – ${fmtT(g.ended_at || g.ends_at)}${g.ended_at ? ' (closed early)' : ''}`;
   return {
+    // dates and times are shown in the viewer's own time zone
+    today: start.toDateString() === new Date().toDateString(), time,
     name: title || venue || 'Badminton',
     place: title && venue && !title.toLowerCase().includes(venue.toLowerCase()) ? venue : '',
     court: g.court ? g.court + (g.court_type ? ` (${g.court_type})` : '') : '',
-    when: `${day} · ${fmtT(g.starts_at)} – ${fmtT(g.ends_at)}`
+    when: `${day} · ${time}`
   };
 }

@@ -198,3 +198,37 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - 2026-12-19: Linked Supabase project plpyasirkjygoxpyueap; applied migrations 1–3 and verified lockdown (0 table grants to API roles, RLS on all tables, 3 roles / 12 permissions / 28 grants seeded). SQL moved from `db/` to `supabase/migrations/`.
 - 2026-12-19: Phase 1 SQL written (`db/001`, `db/002`), not yet applied. Replaced `view_all_games` with scope-driven `view_games`; `match_players` gets a `slot` column.
 - 2026-12-19: Initial task list.
+
+## Phase 29: Session screen (before live scoring)
+- [x] T285 Summary cards on Live and My sessions; open a session on its own screen (FR-111)
+- [x] T286 Slim fixed header with Back and Manage (FR-112)
+- [x] T287 Phone Back button, scroll position, reload, missing session (FR-113)
+- [x] T288 "+" adds a match inside a session (FR-114)
+- [ ] T289 Tests, 320/360px check, release on user go-ahead
+
+## Phase 30: Usability round from preview feedback
+- [x] T290 Cards: Leading, Add match, avatars (FR-115, FR-116)
+- [x] T291 Session screen, match rows, attendance (FR-117–FR-119)
+- [x] T292 Stats and account; migration 40 for the trend (FR-120–FR-122)
+- [ ] T293 Tests, 320/390px check, release on user go-ahead
+
+## Phase 31: Visual polish
+- [x] T294 Less green, no outer panels, page names, logo, score typeface (FR-123-FR-126)
+
+## Phase 32: Form and session refinements
+- [x] T295 FR-127-FR-133
+
+## Phase 33: User admin and ended sessions
+- [x] T296 FR-134-FR-142, migration 41
+
+## Phase 34: Loading
+- [x] T297 Centred log in and loading screen with Retry (FR-143)
+
+## Phase 35: Standings and match form tidy-up
+- [x] T298 FR-144, FR-145
+
+## Phase 36: Match form and log in
+- [x] T299 FR-146, FR-147
+
+## Phase 37: Player picker and card time
+- [x] T300 FR-148, FR-149

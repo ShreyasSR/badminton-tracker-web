@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') ? b.querySelector('.nm').textContent : b.textContent).trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -97,21 +103,21 @@ const refreshNow = async (w, cond, label) => { await sleep(300); click(w, btn(w,
 
 
 const titleOf = c => c.querySelector('h3 .ttl-t').textContent;
-const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
+const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
 (async () => {
   const w = await load(); await until(w, () => txt(w).length > 0, 'render'); await login(w, 'zz_ui_admin');
   click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=q]'), 'form'); await sleep(700);
   setv(w, all(w).querySelector('[data-in=title]'), 'Badminton N1');
   for (const q of ['zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3', 'zz_ui_p4']) { const real = () => results(all(w)).filter(b => !b.classList.contains('add-new') && b.textContent.includes(q)); for (let i = 0; i < 100 && !real().length; i++) { await search(w, all(w), q); await sleep(150); } click(w, real()[0]); }
   click(w, btn(w, 'Start session')); await until(w, () => all(w).querySelector('[data-card]'), 'created');
-  const c = () => [...all(w).querySelectorAll('[data-card]')].find(x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton N1');
+  const c = () => enter(w, x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton N1');
   const q = s => c().querySelector(s), qa = s => [...c().querySelectorAll(s)];
   const val = k => q(`[data-in=${k}]`).value, save = () => q('[data-act=savematch]');
   await until(w, () => btn(w, 'Check in all', c()), 'att'); click(w, btn(w, 'Check in all', c())); await until(w, () => !btn(w, 'Check in all', c()), 'in');
 
-  click(w, q('[data-act=add]'));
+  click(w, w.document.querySelector('#nav [data-add]'));
   assert(q('.section.sheet') && q('.sheet [aria-label=Cancel] svg') && !q('.sheet .sec-head').textContent.includes('Cancel'), 'full-screen sheet with a close icon');
-  assert(qa('.pairc').length === 3 && !q('.pairc.on') && save().textContent === 'Add match' && save().classList.contains('off') && !q('[data-act=mwin]'), 'first match: three line-ups, none preselected, save dimmed');
+  assert(qa('.pairc').length === 3 && !q('.pairc.on') && save().textContent === 'Choose a line-up' && save().classList.contains('off') && !q('[data-act=mwin]'), 'first match: three line-ups, none preselected, save dimmed');
   click(w, save()); assert(/Team A needs at least one player/.test(txt(w, q('.form-err'))), 'tapping the dimmed button says what is missing');
   ok('sheet: 3 pairing cards, nothing preselected for the first match, dimmed save explains what is missing');
   click(w, qa('.pairc')[0]);
@@ -136,38 +142,38 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   const teamText = (c, x) => 'Team ' + x + ' ' + [...c.querySelectorAll('.tscore.' + x + ' .tpill .nm')].map(e => e.textContent).join(' & ');
   const teams = () => [teamText(c(), 'A'), teamText(c(), 'B')].map(x => x.slice(7)).join(' | ');
   click(w, btn(w, 'Rematch', q('.saved'))); const re = teams(); assert(!q('.saved') && val('sa') === '' && q('.pairc.on'), 'rematch: same teams, empty scores');
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]'));
+  click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]'));
   const none = () => !q('.pairc.on') && !q('[data-act=mwin]') && !qa('.chip.A, .chip.B').length;
-  assert(none() && q('[data-pre]') && !q('[data-pre]').checked, 'by default nothing is preselected and the option is off');
-  ok('Add match preselects nothing by default; "Pre-select last line-up" is off');
-  const pre = v => { const x = q('[data-pre]'); x.checked = v; x.dispatchEvent(new w.Event('change', {bubbles: true})); };
+  assert(none() && !q('[data-pre]'), 'nothing preselected with the preference off; no checkbox in the form');
+  ok('with the preference off nothing is preselected, and the form has no checkbox');
+  const pre = v => { w.localStorage.setItem('bt-preselect', v ? '1' : '0'); click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]')); };
   pre(true); assert(teams() === re && q('.pairs').hidden && !qa('.pgrid .chip').length, 'turning it on selects the last line-up: ' + teams());
   assert(qa('.tscore .tpill').length === 4 && qa('button.chip').length === 4 && !q('.tlabel'), 'names are shown once, in the score boxes');
   ok('switched on: the last line-up is selected, names appear once (in the team boxes)');
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]')); assert(teams() === re, 'remembered');
+  click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]')); assert(teams() === re, 'remembered');
   click(w, q('[data-act=mwin][data-side=a]')); click(w, q('[data-act=mloser][data-n="15"]')); click(w, save()); await until(w, () => q('.saved') && qa('.m').length === 2, 'second');
   click(w, btn(w, 'Next match', q('.saved'))); assert(teams() !== re && teams() !== ' | ', 'next match rotates: ' + teams());
   ok('with the option on, Next match moves to the next line-up (' + teams() + ')');
-  pre(false); click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]')); assert(none(), 'off again: nothing selected');
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('.saved') ? btn(w, 'Next match', q('.saved')) : q('[data-act=add]')); assert(none(), 'next match with the option off selects nothing');
+  pre(false); click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]')); assert(none(), 'off again: nothing selected');
+  click(w, q('.sheet [data-act=cancel]')); click(w, q('.saved') ? btn(w, 'Next match', q('.saved')) : w.document.querySelector('#nav [data-add]')); assert(none(), 'next match with the option off selects nothing');
   ok('switched off: Add match and Next match select nothing');
   click(w, qa('.pairc')[1]);
 
   click(w, q('[data-act=mstatus][data-s=scheduled]')); assert(save().textContent === 'Schedule match' && qa('.tscore input').every(i => i.hidden), 'schedule');
   click(w, save()); await until(w, () => q('[data-act=mresult]'), 'scheduled row');
-  click(w, q('[data-act=mresult]')); assert(q('.sheet') && save().textContent === 'Save changes' && qa('[data-act=mwin]').length === 2 && val('sa') === '', 'add result form');
+  click(w, q('[data-act=mresult]')); assert(q('.sheet') && save().textContent === 'Enter the score' && qa('[data-act=mwin]').length === 2 && val('sa') === '', 'add result form');
   click(w, q('[data-act=mwin][data-side=a]')); click(w, q('[data-act=mloser][data-n="9"]')); click(w, save());
   await until(w, () => !q('.sheet') && !q('[data-act=mresult]') && /21 – 9/.test(txt(w, c())), 'result saved');
   assert(qa('.m').length === 3, 'same match updated, not duplicated');
   ok('a scheduled match has "Add result": winner + loser score completes it in place');
 
-  click(w, q('[data-act=add]')); click(w, q('[data-act=mclear]'));
+  click(w, w.document.querySelector('#nav [data-add]')); click(w, q('[data-act=mclear]'));
   for (const n of ['ZZ One', 'ZZ Two', 'ZZ Three']) click(w, chip(w, c(), n));
   assert(chip(w, c(), 'ZZ One').classList.contains('A') && chip(w, c(), 'ZZ Two').classList.contains('A') && chip(w, c(), 'ZZ Three').classList.contains('B'), 'taps fill A then B');
   assert(qa('.pgrid .chip').length === 1 && qa('.tscore.A .tpill').length === 2 && qa('.tscore.B .tpill').length === 1 && !q('.tlabel'), 'picked players left the list and sit in their boxes');
   ok('tapped players move into Team A then Team B; the Team A / Team B label goes once filled');
   click(w, chip(w, c(), 'ZZ One')); assert(chip(w, c(), 'ZZ One').classList.contains('B'), 'tap the name switches side');
-  click(w, q('.tscore.B .trem')); click(w, q('.tscore.B .trem'));
+  require('./enter').drop(w, q('.tscore.B .tpill button')); require('./enter').drop(w, q('.tscore.B .tpill button'));
   assert(!qa('.tscore.B .tpill').length && /Team B/.test(q('.tscore.B').textContent) && qa('.pgrid .chip').length === 3, 'the cross removes and returns players to the list');
   ok('tapping a name switches sides; the cross removes the player back to the list');
 
@@ -177,18 +183,18 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   const rows = qa('.m'); const done = rows.find(r => !r.querySelector('[data-act=mresult]'));
   click(w, done.querySelector('[data-act=editm]')); assert(q('.sheet') && seg() === 0, 'editing a completed match offers no Live / Schedule');
   ok('editing a completed match shows no Live or Schedule');
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]')); assert(seg() === 3, 'running session: all three');
+  click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]')); assert(seg() === 3, 'running session: all three');
   click(w, q('.sheet [data-act=cancel]')); click(w, btn(w, 'Close session', c())); click(w, btn(w, 'Tap to confirm', c()));
-  await until(w, () => !c(), 'closed'); click(w, w.document.querySelector('[data-tab=mine]')); await until(w, () => c(), 'mine');
-  if (!c().querySelector('[data-act=add]')) click(w, c().querySelector('.session-head'));
+  await until(w, () => !c().querySelector('[data-act=close]'), 'closed'); click(w, w.document.querySelector('[data-tab=mine]')); await until(w, () => c(), 'mine');
+  if (c().classList.contains('sum')) click(w, c().querySelector('.session-head'));
   await sleep(300);
   ok('running session offers Completed, Live and Schedule');
   const wr = await load(); await until(wr, () => txt(wr).length > 0, 'wr'); await login(wr, 'zz_ui_root');
   click(wr, wr.document.querySelector('[data-tab=mine]'));
   const rc = () => [...all(wr).querySelectorAll('[data-card]')].find(x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton N1');
-  await until(wr, () => rc(), 'root card'); click(wr, rc().querySelector('.session-head')); await until(wr, () => rc().querySelector('[data-act=add]'), 'expanded');
-  click(wr, rc().querySelector('[data-act=add]'));
+  await until(wr, () => rc(), 'root card'); click(wr, rc().querySelector('.session-head')); await until(wr, () => wr.document.querySelector('#nav [data-add]:not(.off)'), 'opened');
+  click(wr, wr.document.querySelector('#nav [data-add]'));
   assert(/Add a missed match/.test(txt(wr, rc().querySelector('.sheet'))) && rc().querySelectorAll('.sheet [data-mseg] button').length === 0, 'closed session: Completed only');
   ok('a closed session offers no Live or Schedule');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

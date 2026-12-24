@@ -20,8 +20,7 @@ const teamKey = team => team.map(x => x.user_id).sort().join();
 const lineKey = (a, b) => [teamKey(a), teamKey(b)].sort().join('|');
 const selOf = (a, b) => Object.fromEntries([...a.map(x => [x.user_id, 'A']), ...b.map(x => [x.user_id, 'B'])]);
 
-const mineOn = () => { try { return localStorage.getItem('bt-preselect-mine') === '1'; } catch (e) { return false; } };
-const setMine = v => { try { localStorage.setItem('bt-preselect-mine', v ? '1' : '0'); } catch (e) {} };
+const mineOn = () => preselectOn();
 // The signed-in user's latest match here, if all its players can be listed.
 function myLast(p) {
   const m = [...p.matches].reverse().find(x => [...x.team_a, ...x.team_b].some(isMe));
@@ -30,9 +29,9 @@ function myLast(p) {
   const out = [...m.team_a, ...m.team_b].filter(x => !listed.has(x.user_id));
   return out.length ? {why: `${names(out)} is not checked in`} : {sel: selOf(m.team_a, m.team_b)};
 }
-const preselectOn = () => { try { return localStorage.getItem('bt-preselect') === '1'; } catch (e) { return false; } };
+const preselectOn = () => { try { return localStorage.getItem('bt-preselect') !== '0'; } catch (e) { return true; } };
 const setPreselect = v => { try { localStorage.setItem('bt-preselect', v ? '1' : '0'); } catch (e) {} };
-// Selection for a new match. Empty unless the user turned on pre-selection (at most four players):
+// Selection for a new match, unless pre-selection is switched off. With at most four players:
 // then the last line-up, or for "Next match" the one after it.
 function startSelection(p, next) {
   const parts = pickablePlayers(p, {keep: []});
@@ -62,7 +61,7 @@ const places = (kind, sel) => kind === '1v1' ? {A: 1, B: 1} : kind === '2v2' ? {
 function openMatchForm(p, s, {next = false, sel = null} = {}) {
   const picked = sel || startSelection(p, next);
   Object.assign(s, {mode: 'match', editMatch: null, sel: picked, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: sel ? Object.keys(sel) : [],
-    vnote: null, vuse: '', win: null, more: false, chips: false, saved: null, kind: Object.keys(picked).length ? kindOf(picked) : '2v2'});
+    vnote: null, vuse: '', win: null, more: false, chips: false, saved: null, slot: null, kind: Object.keys(picked).length ? kindOf(picked) : '2v2'});
 }
 
 // The teams must match the kind shown on the switch. In 1v2 either side may be the pair.
@@ -87,8 +86,7 @@ function saveState(p, s) {
   const teams = A.length >= 1 && A.length <= 2 && B.length >= 1 && B.length <= 2 && !shapeProblem(kindFor(s, parts.length), A.length, B.length);
   const sa = +s.sa, sb = +s.sb;
   const scores = s.mstatus !== 'completed' || (s.sa !== '' && s.sb !== '' && (sa > 0 || sb > 0));
-  const label = s.editMatch ? 'Save changes' : s.mstatus === 'scheduled' ? 'Schedule match' : s.mstatus === 'live' ? 'Start live match'
-    : teams && scores ? `Save ${sa}–${sb}` : 'Add match';
+  const label = !teams ? 'Choose a line-up' : !scores ? 'Enter the score' : s.editMatch ? 'Save changes' : s.mstatus === 'scheduled' ? 'Schedule match' : s.mstatus === 'live' ? 'Start live match' : `Save ${sa}–${sb}`;
   return {ready: teams && scores, label};
 }
 function paintSave(id) {
@@ -114,17 +112,16 @@ function matchForm(p, s) {
   const g = p.session, id = g.id;
   const ended = sessionEnded(g);
   const {parts, A, B} = teamsOf(p, s);
-  const last = p.matches.length ? p.matches[p.matches.length - 1] : null;
   const notAll = p.players.some(x => x.user_id && !parts.includes(x));
   const note = g.backdated ? 'Past session: every participant is listed.' : ended ? `The session has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
-    : !parts.length ? 'No one is checked in yet. An admin needs to check players in before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
+    : !parts.length ? 'No one is checked in yet. An admin needs to check players in (under Manage) before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
   const seg = ['completed', 'live', 'scheduled'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${id}" data-s="${k}">${k === 'scheduled' ? 'Schedule' : k[0].toUpperCase() + k.slice(1)}</button>`).join('');
 
   const mine = vs && vs.gid === id ? vs : null, vbusy = !!mine && mine.phase === 'busy';
   const canVoice = !s.editMatch && can(me, 'voice_matches');
   const micBtn = !canVoice ? '' : mine && mine.phase === 'rec' ? `<button class="ibtn say rec" type="button" data-act="mvoice" data-g="${id}" title="Stop recording" aria-label="Stop recording">${ICON_STOP}<span>Stop</span></button>`
     : vbusy ? `<button class="ibtn say" type="button" disabled aria-label="Working"><span class="spin"></span></button>`
-    : `<button class="ibtn say" type="button" data-act="mvoice" data-g="${id}" ${voiceSupported() ? 'title="Say the result, e.g. Anish Naveen 21, Shreyas Yeshwanth 10" aria-label="Enter by voice"' : 'disabled title="Voice entry isn\'t supported in this browser" aria-label="Voice entry not supported"'}>${ICON_MIC}<span>Say the score</span></button>`;
+    : `<button class="ibtn say" type="button" data-act="mvoice" data-g="${id}" ${voiceSupported() ? 'title="Say the result, e.g. Anish Naveen 21, Shreyas Yeshwanth 10" aria-label="Enter by voice"' : 'disabled title="Voice entry isn\'t supported in this browser" aria-label="Voice entry not supported"'}>${ICON_MIC}<span>Say the result</span></button>`;
   const vstrip = mine ? (mine.phase === 'rec'
     ? `<div class="vstat rec" role="status"><span class="recdot"></span><span>Listening… <b data-vleft>${mine.left}</b>s left. Say both teams and their scores, then tap Stop.</span></div>`
     : `<div class="vstat" role="status"><span class="spin"></span><span>Understanding what you said…</span><span class="vbar"></span></div>`) : '';
@@ -137,7 +134,7 @@ function matchForm(p, s) {
   const none = !A.length && !B.length;
   const cards = !quad ? '' : `<div class="pairs" ${none ? '' : 'hidden'}>${pairings(parts).map(([x, y], i) => `<button type="button" class="pairc ${current === lineKey(x, y) ? 'on' : ''}" data-act="mpair" data-g="${id}" data-n="${i}">
       <span>${esc(names(x))}</span><em>vs</em><span>${esc(names(y))}</span></button>`).join('')}</div>
-    <button type="button" class="ghost act" data-act="mchips" data-g="${id}" ${none ? '' : 'hidden'}>${s.chips ? 'Hide player list' : 'Pick players'}</button>`;
+    <button type="button" class="ghost act" data-act="mchips" data-g="${id}" ${none ? '' : 'hidden'}>${s.chips ? 'Hide player list' : 'Choose manually'}</button>`;
   const am = isAdminOf(p) && att[id] ? new Map(att[id].players.map(x => [x.user_id, x])) : null;
   const due = x => am && am.get(x.user_id) && am.get(x.user_id).diff !== null && am.get(x.user_id).diff <= -0.5 ? '<span class="due">due</span>' : '';
   // Selected players leave the list and sit in their team's box.
@@ -145,32 +142,41 @@ function matchForm(p, s) {
   const picked = A.length + B.length;
   const showPool = pool.length && (!quad || s.chips || picked);
   const full = A.length >= max.A && B.length >= max.B;
-  const chips = `<div ${showPool ? '' : 'hidden'}><p class="mute small" style="margin:6px 0 8px">${full ? 'Both teams are full. Remove a player to swap someone in.' : 'Tap a player to add them.'}</p>
-    <div class="pgrid">${pool.map(x => `<button class="chip" type="button" title="${esc(x.name)}" data-act="pick" data-g="${id}" data-u="${x.user_id}" ${full ? 'disabled' : ''}>${mark(x, g)}<span class="nm">${esc(x.name)}</span>${due(x)}</button>`).join('')}</div></div>`;
+  const need = A.length < max.A ? `Pick ${max.A - A.length} for Team A` : `Pick ${Math.max(0, max.B - B.length)} for Team B`;
+  const chips = `<div ${showPool && !full ? '' : 'hidden'}><p class="mute small" style="margin:6px 0 8px">${need}</p>
+    <div class="pgrid">${pool.map(x => `<button class="chip" type="button" title="${esc(x.name)}" data-act="pick" data-g="${id}" data-u="${x.user_id}" ${full ? 'disabled' : ''}><span class="nm">${esc(x.name)}</span>${due(x)}</button>`).join('')}</div></div>`;
   const done = s.mstatus === 'completed' && A.length && B.length;
-  const pill = (x, side) => `<span class="tpill ${side}"><button class="chip ${side}" type="button" title="Switch sides" data-act="pick" data-g="${id}" data-u="${x.user_id}">${mark(x, g)}<span class="nm">${esc(x.name)}</span></button><button class="trem" type="button" data-act="mrem" data-g="${id}" data-u="${x.user_id}" aria-label="Remove ${esc(x.name)}">${ICON_X}</button></span>`;
+  const pill = (x, side) => `<span class="tpill ${side}"><button class="chip ${side}" type="button" title="Change ${esc(x.name)}" data-act="slot" data-g="${id}" data-u="${x.user_id}"><span class="nm">${esc(x.name)}</span></button></span>`;
   const scoreBox = (side, key, team) => {
     const k = side.toLowerCase();
     return `<div class="tscore side ${side} ${done && s.win === k ? 'won' : ''}">
     ${team.length ? [...team].sort((x, y) => byName(x.name, y.name)).map(x => pill(x, side)).join('') : `<span class="tlabel">Team ${side}</span>`}
-    <input type="number" inputmode="numeric" min="0" max="30" placeholder="0" data-in="${key}" data-g="${id}" value="${esc(s[key])}" aria-label="Team ${side} score" ${s.mstatus === 'scheduled' ? 'hidden' : ''}>
+    <input type="number" inputmode="numeric" min="0" max="30" placeholder="–" data-in="${key}" data-g="${id}" value="${esc(s[key])}" aria-label="Team ${side} score" ${s.mstatus === 'scheduled' ? 'hidden' : ''}>
     ${done ? `<button type="button" class="wbtn" data-act="mwin" data-g="${id}" data-side="${k}" aria-pressed="${s.win === k}">${s.win === k ? 'Winner ✓' : 'Mark winner'}</button>` : ''}</div>`;
   };
   const st = saveState(p, s);
   const title = s.editMatch ? 'Edit match' : ended && !g.backdated ? 'Add a missed match' : 'New match';
-  const mineSel = !s.editMatch && parts.length > 4 ? myLast(p) : null;
-  const option = s.editMatch ? '' : mineSel
-    ? `<label class="check pre"><input type="checkbox" data-pre="${id}" data-kind="mine" ${mineOn() && mineSel.sel ? 'checked' : ''} ${mineSel.sel ? '' : 'disabled'}> Pre-select my last match</label>${mineSel.sel ? '' : `<p class="hint small" style="margin:2px 0 0">Unavailable: ${esc(mineSel.why)}.</p>`}`
-    : `<label class="check pre"><input type="checkbox" data-pre="${id}" ${preselectOn() ? 'checked' : ''}> Pre-select last line-up</label>`;
-  const body = `${vstrip}<div class="vwrap ${vbusy ? 'vbusy' : ''}" ${vbusy ? 'inert aria-busy="true"' : ''}>
+  const slot = parts.find(x => x.user_id === s.slot && s.sel[x.user_id]);
+  const item = (act, u, text) => `<button type="button" class="mrow" data-act="${act}" data-g="${id}" data-u="${u}"><span>${text}</span></button>`;
+  let slotMenu = '';
+  if (slot) {
+    const to = s.sel[slot.user_id] === 'A' ? 'B' : 'A', others = to === 'A' ? A : B;
+    const change = others.map(x => item('mswitch', x.user_id, `Switch with ${esc(x.name)}`)).join('') + (others.length < max[to] ? item('pick', slot.user_id, `Move to Team ${to}`) : '');
+    slotMenu = `<div class="slotmenu"><div class="slotback" data-act="slotx" data-g="${id}"></div><div class="slotbox" role="dialog" aria-label="Replace ${esc(slot.name)}">
+    ${pool.length ? `<h3>Replace ${esc(slot.name)} with</h3><div class="mlist">${pool.map(x => item('swapin', x.user_id, `${esc(x.name)}${due(x)}`)).join('')}</div>` : `<h3>${esc(slot.name)}</h3>`}
+    ${change ? `<div class="mlist">${change}</div>` : ''}
+    <div class="mlist">${item('mrem', slot.user_id, 'Remove from match')}${item('slotx', slot.user_id, 'Cancel')}</div></div></div>`;
+  }
+  const swap = A.length === 2 && B.length === 2 ? `<button type="button" class="sec sm swapbtn" data-act="mswap" data-g="${id}">Swap partners</button>` : '';
+  const body = `<div class="vwrap ${vbusy ? 'vbusy' : ''}" ${vbusy ? 'inert aria-busy="true"' : ''}>
+    ${micBtn}${vstrip}
     ${canChooseState(p, s) ? `<div class="seg" data-mseg="${id}">${seg}</div>` : `<div data-mseg="${id}" hidden></div>`}
     <div class="row ptools"><label class="lbl" style="margin:0">Players</label>
-      ${s.editMatch ? '' : `<div class="row" style="gap:6px">${micBtn}<button class="ibtn" type="button" data-act="mclear" data-g="${id}" title="Clear selection" aria-label="Clear selection">${ICON_CLEAR}</button><button class="ibtn" type="button" data-act="mlast" data-g="${id}" aria-label="Repeat last match" ${last ? `title="Repeat last: ${esc(names(last.team_a))} vs ${esc(names(last.team_b))}"` : 'title="Repeat last (no matches yet)" disabled'}>${ICON_REPEAT}</button></div>`}</div>
+      <div class="row" style="gap:6px">${swap}${s.editMatch ? '' : `<button class="ghost" type="button" data-act="mclear" data-g="${id}">Clear</button>`}</div></div>
     ${kindSwitch}${cards}${chips}
     ${note ? `<p class="hint small" style="margin:8px 0 0">${esc(note)}</p>` : ''}
-    <div data-scorebox="${id}">${picked ? `<p class="hint small" style="margin:0 0 6px">${done ? 'Mark the winner, or type the scores. ' : ''}Tap a name to switch sides.</p>` : ''}
-      <div class="tscores">${scoreBox('A', 'sa', A)}${scoreBox('B', 'sb', B)}</div>${loserPicker(s, id)}</div>
-    ${option}
+    <div data-scorebox="${id}">${picked ? `<div class="row ptools"><label class="lbl" style="margin:0">Score</label><span class="mute small">Tap a name to change it</span></div>` : ''}
+      <div class="tscores" ${picked ? '' : 'hidden'}>${scoreBox('A', 'sa', A)}${scoreBox('B', 'sb', B)}</div><div class="lpick">${loserPicker(s, id)}</div></div>${slotMenu}
     ${msgLine(s)}
     <div class="form-actions sheet-actions"><button class="pri ${st.ready ? '' : 'off'}" aria-disabled="${!st.ready}" type="button" data-act="savematch" data-g="${id}">${st.label}</button></div></div>`;
   return `<div class="section sheet" role="dialog" aria-label="${title}"><div class="sec-head"><h2>${title}</h2><button class="ibtn" type="button" data-act="cancel" data-g="${id}" title="Close" aria-label="Cancel">${ICON_X}</button></div><div class="sec-body">${body}</div></div>`;
@@ -181,5 +187,5 @@ function savedStrip(p, s) {
   if (!m || s.mode === 'match') return '';
   const what = m.status === 'scheduled' ? 'Scheduled' : m.status === 'live' ? 'Live now' : `Saved ${m.score_a}–${m.score_b}`;
   return `<div class="saved" role="status"><div><b>${what}</b><div class="mute small">${esc(names(m.team_a))} vs ${esc(names(m.team_b))}</div></div>
-    <div class="row" style="gap:6px"><button class="sec sm" type="button" data-act="mrepeat" data-g="${p.session.id}" data-m="${m.id}">Rematch</button><button class="pri sm" type="button" data-act="mnext" data-g="${p.session.id}">Next match</button><button class="ibtn sm" type="button" data-act="savedx" data-g="${p.session.id}" aria-label="Dismiss">${ICON_X}</button></div></div>`;
+    <div class="row" style="gap:6px">${sessionEnded(p.session) ? '' : `<button class="sec sm" type="button" data-act="mrepeat" data-g="${p.session.id}" data-m="${m.id}">Rematch</button>`}<button class="pri sm" type="button" data-act="mnext" data-g="${p.session.id}">Next match</button><button class="ibtn sm" type="button" data-act="savedx" data-g="${p.session.id}" aria-label="Dismiss">${ICON_X}</button></div></div>`;
 }

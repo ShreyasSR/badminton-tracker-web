@@ -7,6 +7,9 @@ from (values ('zz_ui_s1', 'Asha'), ('zz_ui_s2', 'Bharat'), ('zz_ui_s3', 'Chitra'
 where exists (select 1 from public.users where username = 'zz_ui_root')
   and not exists (select 1 from public.users x where x.username = v.u);
 
+-- preview logins use a six-digit passcode, like real accounts (test runs reset them to uitest-pass and back)
+update public.users set passcode_hash = extensions.crypt('482913', extensions.gen_salt('bf')) where username like 'zz\_ui%';
+
 do $$
 declare
   v_me uuid := (select id from public.users where username = 'zz_ui_root');

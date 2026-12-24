@@ -42,7 +42,7 @@ function newUserForm(id, s) {
     <div><label class="lbl">Username</label><input type="text" maxlength="24" data-in="nu_username" data-g="${id}" value="${esc(n.username)}" autocomplete="off" autocapitalize="none" placeholder="3–24 letters, numbers, . _ -"></div>
     <div class="grid2"><div><label class="lbl">Passcode</label><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" data-in="nu_pass" data-g="${id}" value="${esc(n.pass)}" autocomplete="off" placeholder="6 digits"></div>
     <div><label class="lbl">Role</label><select data-in="nu_role" data-g="${id}">${roleNames.map(r => `<option value="${esc(r)}" ${n.role === r ? 'selected' : ''}>${esc(r.replace('_', ' '))}</option>`).join('')}</select></div></div>
-    <p class="hint" style="margin:0">${esc(PASSCODE_HINT)}</p>
+    <p class="hint" style="margin:0">${esc(PASSCODE_HINT_FOR_OTHERS)}</p>
     <p class="err" style="margin:0">${esc(n.err)}</p>
     ${footer(`<button class="sec" type="button" data-act="nucancel" data-g="${id}">Cancel</button>`, `<button class="pri" type="button" data-act="nusave" data-g="${id}">Add &amp; select</button>`)}</div>`;
   return `<div class="newuser">${section('New user', {body: `<div class="sec-body">${body}</div>`})}</div>`;

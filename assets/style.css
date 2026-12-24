@@ -1,4 +1,4 @@
-/* Spotify-inspired dark theme (see DESIGN.md). Green is functional only: active, primary actions, wins. */
+/* Spotify-inspired dark theme (see DESIGN.md). Green is functional only: actions, selections and live status. */
 :root{
   --bg:#121212;--surface:#181818;--surface2:#1f1f1f;--surface3:#252525;
   --ink:#fff;--mute:#b3b3b3;--line:#4d4d4d;--line2:#7c7c7c;
@@ -540,3 +540,186 @@ button.mrow.danger{color:var(--bad)}
 button.mrow svg{flex:0 0 18px}
 .actions.bar .pri{min-width:0}
 @media (max-width:360px){.actions.bar button{letter-spacing:1px}.actions.bar .pri{padding:0 8px}.actions.bar .manage{min-width:0;padding:0 12px}}
+
+/* ---------- List summaries and the session screen ---------- */
+.card.sum .session-head{position:relative}
+.card.sum .chev{position:absolute;right:0;bottom:0;color:var(--mute);font-size:24px;line-height:1}
+body.in-session h1{display:none}
+.shead{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:8px;background:var(--surface);margin:-16px -16px 10px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--bd);border-radius:8px 8px 0 0}
+.shead .grow{flex:1;min-width:0}
+.shead .back{flex:0 0 40px;width:40px;height:40px;display:flex;align-items:center;justify-content:center}
+.shead h3.ttl{margin:0}
+.ssub{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:2px;font-size:13px;font-weight:700}
+.shead .manage{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;font-size:12px;letter-spacing:1px;white-space:nowrap}
+.sinfo .maplink{margin-bottom:4px}
+.mpanel{margin-top:12px}
+#nav .nav-add.off .nico{background:var(--surface3);color:var(--mute)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(90px + env(safe-area-inset-bottom));z-index:40;max-width:440px;margin:0 auto;padding:12px 16px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:600;font-size:14px;text-align:center}
+#toast[hidden]{display:none}
+@media (max-width:360px){.shead .manage{font-size:0;gap:0;width:40px;height:40px;justify-content:center;padding:0;border-radius:50%}}
+
+/* ---------- Usability round ---------- */
+.cardadd{margin-top:12px;width:100%;min-height:40px}
+.faces span.f0{background:#3a4a7a;color:#dbe3ff}.faces span.f1{background:#6b3a5e;color:#ffdcf2}.faces span.f2{background:#6e4b23;color:#ffe6c4}.faces span.f3{background:#1f5c63;color:#cdf6fb}
+.faces span.f4{background:#553d80;color:#e9dcff}.faces span.f5{background:#743a3a;color:#ffdada}.faces span.f6{background:#5a5f22;color:#f3f7bd}.faces span.f7{background:#4a525c;color:#e6edf5}
+.m.m2{padding:8px 12px}
+.section .m.m2{padding:8px 12px}
+.m.m2 .mgrid{gap:0}
+.m.m2 .side2{min-height:24px}
+.side2 .ts,.side2 .ctr{border-left:0;padding-left:8px;min-width:40px}
+.side2 .ts{font-size:18px;text-align:right;padding-right:4px}
+.side2 .ctr{min-width:68px}
+.m.m2 .mfoot{margin-top:2px;min-height:32px}
+.m.m2 .mfoot .ibtn{width:32px;height:32px}
+button.rematch{display:inline-flex;align-items:center;gap:5px;border:0;background:none;color:var(--mute);font:700 12px/1 inherit;font-family:inherit;min-height:32px;padding:0 6px;cursor:pointer}
+button.rematch:hover{color:var(--ink)}
+.att-row,.att-row:not(.x){flex-direction:row;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;min-height:52px}
+.att-row .btns{flex:none;flex-wrap:nowrap;justify-content:flex-end;align-items:center}
+.att-row .btns button.sm,.att-row .btns button.ghost{padding:6px 8px;font-size:11px;letter-spacing:.5px}
+button.switch{width:44px;height:26px;flex:none;border:0;border-radius:13px;background:var(--surface3);box-shadow:inset 0 0 0 1px var(--line2);padding:3px;cursor:pointer}
+button.switch i{display:block;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:transform .12s}
+button.switch.on{background:var(--green);box-shadow:none}
+button.switch.on i{background:var(--green-ink);transform:translateX(18px)}
+.statcard table.stand td.name{color:var(--ink);font-weight:700}
+.statcard table.stand td:not(.name){color:var(--mute)}
+.callout span{color:var(--mute)}
+.callout b{color:var(--ink)}
+.fine{margin:6px 0 0}
+.trend{display:flex;align-items:flex-end;gap:4px;height:76px}
+.trend span{flex:1;max-width:40px;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.trend b{font-size:10px;color:var(--mute)}
+.trend i{display:block;width:100%;border-radius:3px 3px 0 0;background:var(--green)}
+.ends{display:flex;justify-content:space-between}
+.callout span{display:block}
+.att-row .small{font-size:12px}
+
+/* ---------- Visual polish ---------- */
+@font-face{font-family:'Score';src:url(fonts/barlow-condensed-700.woff2) format('woff2');font-weight:700;font-display:swap}
+h1,h3.ttl,.side2 .ts,.cscore,.tile b,.trend b,.tscore input,.num{font-family:'Score',"Helvetica Neue",arial,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+h1{display:flex;align-items:center;gap:10px;font-size:30px}
+h3.ttl{font-size:23px}
+.side2 .ts{font-size:25px}
+.tile b,.tile b{font-size:clamp(20px,7vw,30px)}
+.tscore input{font-size:30px}
+.num{font-size:19px}
+.cscore{font-size:34px}
+
+/* "you", wins and presence are neutral */
+.you{background:none;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line2)}
+.res-me{color:var(--mute)}
+.res-me b{color:var(--ink)}
+.faces span.me{background:var(--surface3);color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+tr:first-child td.name,.h .v,.diff ins,.ok{color:var(--ink)}
+.st.in{background:var(--surface3);color:var(--ink)}
+.saved{border-color:var(--line2)}
+.form i.W{background:var(--ink);color:#000}
+.form i.L{background:none;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line2)}
+.trend i{background:var(--mute)}
+button.switch.on{background:var(--ink)}
+button.switch.on i{background:#000}
+
+/* no panel around a whole page */
+.page{margin-bottom:16px}
+.page > .section:first-child,.page > form > .section:first-child{margin-top:0}
+.card.detail{background:none;box-shadow:none;padding:0}
+.card.detail .shead{margin:-16px -16px 10px;background:var(--bg);border-radius:0}
+.statcard .tiles{margin-top:0}
+.statcard table.stand th,.statcard table.stand td{position:static;background:none}
+
+/* ---------- Match form and session refinements ---------- */
+.section.sheet{display:flex;flex-direction:column}
+.sheet>.sec-head{flex:none}
+.sheet>.sec-body{flex:1 0 auto;display:flex;flex-direction:column}
+.sheet .vwrap{flex:1 0 auto;display:flex;flex-direction:column}
+.sheet .sheet-actions{margin-top:auto}
+.ptools{justify-content:space-between;min-height:36px;margin-bottom:4px}
+button.pri.off,.pri.off:hover{opacity:1;background:var(--surface3);color:var(--mute);transform:none}
+.sheet .tpill,.sheet .tpill.A,.sheet .tpill.B{border:0;background:var(--surface3)}
+.sheet .tpill button.chip{width:100%;justify-content:center;min-height:40px}
+.tscore input::placeholder{color:var(--mute)}
+.swapbtn{display:block;margin:10px auto 0}
+.slotmenu{position:fixed;inset:0;z-index:35;display:flex;align-items:flex-end;justify-content:center}
+.slotback{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.slotbox{position:relative;width:min(560px,100%);max-height:85%;overflow-y:auto;background:var(--surface);border-radius:14px 14px 0 0;padding:14px 12px max(8px,env(safe-area-inset-bottom))}
+.slotbox h3{margin:0 0 10px}
+.badge.live{background:none;color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.badge.live .live-dot{background:var(--green)}
+.snack{position:fixed;left:16px;right:16px;bottom:calc(90px + env(safe-area-inset-bottom));z-index:25;max-width:440px;margin:0 auto;box-shadow:var(--shadow-2)}
+main{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
+.trend span{max-width:none}
+
+/* ---------- Admin label, ended sessions, grouped lists ---------- */
+.gear.admin-tag{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line2);border-radius:4px;padding:1px 4px;vertical-align:middle}
+.card:not(.managing) .gear.admin-tag{display:none}
+.card.managing div.nm{display:none}
+.delzone{margin-top:24px}
+body.first-login #nav{display:none}
+.group{background:var(--surface);border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.group.pad{padding:12px}
+.group .menu-row,.gbtn,.urow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;border:0;border-bottom:1px solid var(--bd);border-radius:0;background:none;color:inherit;font:inherit;text-align:left;text-decoration:none}
+.group > :last-child{border-bottom:0}
+span.switch{display:block;flex:none;width:44px;height:26px;border-radius:13px;background:var(--surface3);box-shadow:inset 0 0 0 1px var(--line2);padding:3px}
+span.switch i{display:block;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:transform .12s}
+span.switch.on{background:var(--ink);box-shadow:none}
+span.switch.on i{background:#000;transform:translateX(18px)}
+
+/* user admin */
+.adminbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.adminbar h1{margin:0}
+.adminbar .back{width:40px;height:40px;display:flex;align-items:center;justify-content:center}
+.toolbar input{flex:1;min-width:0}
+.toolbar button{flex:none;white-space:nowrap}
+.urow{flex-direction:row;cursor:pointer;justify-content:flex-start;padding:10px 14px}
+.urow:last-child{border:0}
+.urow .grow{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.av{flex:none;width:36px;height:36px;border-radius:50%;background:var(--surface3);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700}
+.av.lg{width:56px;height:56px;font-size:18px}
+.phead{display:flex;align-items:center;gap:12px;margin:8px 0 16px}
+.gbtn{flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer}
+details.roles{padding:12px 14px}
+details.roles summary{cursor:pointer;font-weight:700}
+.group.warn{border-color:var(--bad);padding:12px 14px}
+.modal textarea{width:100%;background:var(--surface2);color:var(--ink);border:1px solid var(--bd);border-radius:8px;padding:10px;font:13px/1.4 inherit;font-family:inherit;resize:none}
+
+/* ---------- Log in: in the middle of the screen ---------- */
+.loginbox{display:flex;flex-direction:column;justify-content:center;width:100%;max-width:380px;margin:0 auto;min-height:calc(100vh - 260px);min-height:calc(100dvh - 260px)}
+.loginbox .stack{gap:14px}
+.loginbox .section{border:0;background:none;margin:0}
+.loginbox .sec-head{display:none}
+.loginbox .sec-body{padding:0}
+.loginbox .form-actions{border:0;padding-top:0;margin-top:20px}
+
+/* loser's score: five big targets a row */
+.nums{grid-template-columns:repeat(5,minmax(0,1fr))}
+.num{height:52px;font-size:23px}
+.num.more{grid-column:1 / -1;font-size:19px}
+.tscores[hidden]{display:none}
+.swapbtn{margin:0}
+
+/* ---------- Shorter match form ---------- */
+.sheet .say{width:100%;justify-content:center;height:40px;margin-bottom:8px}
+.sheet .seg{margin-bottom:8px}
+.sheet .ptools{min-height:32px;margin-bottom:2px}
+.sheet [data-scorebox]{margin-top:6px}
+.sheet .tpill{margin-bottom:4px}
+.sheet .tpill button.chip{min-height:34px;padding:6px}
+.sheet .tscore input{height:48px;padding:0}
+.sheet .tscore .wbtn{height:36px;padding:0 4px;line-height:34px;overflow:hidden;white-space:nowrap}
+.sheet .num{height:46px}
+.sheet .nums{margin-bottom:4px}
+.lpick{scroll-margin-bottom:76px}
+.sheet .sheet-actions{box-shadow:0 -10px 12px -8px rgba(0,0,0,.6)}
+
+/* ---------- Log in ---------- */
+body.logging-in main > h1{display:none}
+.loginbox{min-height:0;padding-top:max(16px,6vh)}
+.brand{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin-bottom:24px}
+.brand h2{font:700 34px/1.1 'Score',"Helvetica Neue",arial,sans-serif;color:var(--ink);text-transform:none;letter-spacing:.2px;margin:0}
+.brand p{color:var(--mute);margin:0;font-size:15px}
+.loginbox form .err{margin:0;min-height:0}
+.loginbox .pri,.loginbox #watch{width:100%;min-height:48px}
+.peek{position:relative}
+.peek input{width:100%;padding-right:76px}
+.peek .ghost{position:absolute;right:6px;top:50%;transform:translateY(-50%)}
+.forgot{text-align:center;margin:16px 0}
+input::-ms-reveal,input::-ms-clear{display:none}

@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') || b).textContent.trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -95,16 +101,33 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   await until(wa, () => wa.document.getElementById('lf'), 'admin login');
   setv(wa, wa.document.getElementById('lu'), 'zz_ui_admin'); setv(wa, wa.document.getElementById('lp'), 'uitest-pass');
   wa.document.getElementById('lf').dispatchEvent(new wa.Event('submit', {bubbles: true, cancelable: true}));
-  await until(wa, () => wa.document.getElementById('af'), 'admin page');
-  const ap = wa.document.getElementById('ap');
-  assert(ap.getAttribute('inputmode') === 'numeric' && ap.maxLength === 6, 'passcode input is numeric, max 6');
-  assert(/unique 6-digit passcode/.test(wa.document.getElementById('af').textContent) && /date of birth, card PIN or UPI PIN/.test(wa.document.getElementById('af').textContent), 'prompt under the passcode field');
-  ok('admin.html: passcode field is numeric (max 6) with the prompt: "' + txt(wa, wa.document.getElementById('af').querySelector('.hint')) + '"');
-  const add = async (u, p) => { setv(wa, wa.document.getElementById('au'), u); setv(wa, wa.document.getElementById('an'), 'New Bie'); setv(wa, wa.document.getElementById('ap'), p);
-    wa.document.getElementById('af').dispatchEvent(new wa.Event('submit', {bubbles: true, cancelable: true})); };
-  await add('zz_ui_newbie', 'abc123'); await until(wa, () => /exactly 6 digits/.test(wa.document.body.textContent), 'client rejects'); ok('"abc123" rejected: exactly 6 digits');
-  await add('zz_ui_newbie', '123456'); await until(wa, () => /too easy to guess/.test(wa.document.body.textContent), 'weak'); ok('"123456" rejected as too easy to guess (server)');
-  await add('zz_ui_newbie', '482913'); await until(wa, () => /User added/.test(wa.document.body.textContent), 'created'); ok('"482913" accepted');
+  await until(wa, () => wa.document.getElementById('add'), 'admin page');
+  const d = () => wa.document, el = id => d().getElementById(id);
+  click(wa, el('add')); setv(wa, el('an'), 'Zz_ui New Bie');
+  assert(el('au').value === 'zz_ui.new.bie' && !el('ap'), 'username suggested from the name; no passcode to type: ' + el('au').value);
+  ok('add user: name first, username suggested (' + el('au').value + ')');
+  setv(wa, el('au'), 'zz_ui_newbie');
+  el('af').dispatchEvent(new wa.Event('submit', {bubbles: true, cancelable: true}));
+  await until(wa, () => el('invite'), 'invite');
+  const pass = /Temporary passcode: (\d{6})/.exec(el('invite').value);
+  assert(pass && /Username: zz_ui_newbie/.test(el('invite').value) && el('copy').textContent === 'Copy invite', 'invite text: ' + el('invite').value);
+  ok('a temporary passcode is generated and offered with "Copy invite"');
+  click(wa, d().querySelector('.modal [data-close]'));
+  const wn = await load(); await until(wn, () => txt(wn).length > 0, 'wn');
+  click(wn, wn.document.querySelector('[data-tab=account]'));
+  setv(wn, wn.document.getElementById('lu'), 'zz_ui_newbie'); setv(wn, wn.document.getElementById('lp'), pass[1]);
+  wn.document.getElementById('lf').dispatchEvent(new wn.Event('submit', {bubbles: true, cancelable: true}));
+  await until(wn, () => wn.document.getElementById('pf'), 'forced change');
+  assert(wn.document.body.classList.contains('first-login') && /temporary/.test(txt(wn)), 'must choose a passcode');
+  const pf = n => wn.document.querySelector(`[data-in=${n}]`);
+  setv(wn, pf('pcur'), pass[1]); setv(wn, pf('pnew'), '739154'); setv(wn, pf('pconf'), '739154');
+  wn.document.getElementById('pf').dispatchEvent(new wn.Event('submit', {bubbles: true, cancelable: true}));
+  await until(wn, () => !wn.document.getElementById('pf') && !wn.document.body.classList.contains('first-login'), 'in');
+  ok('first login: the player must choose a passcode before anything else');
+  // deactivate is offered first; delete explains itself before doing anything
+  click(wa, [...d().querySelectorAll('.urow')].find(x => /zz_ui_newbie/.test(x.textContent)));
+  click(wa, el('active')); await until(wa, () => /Reactivate/.test(el('active').textContent), 'deactivated');
+  ok('Deactivate blocks access and can be undone with Reactivate');
 
   // ---- session S1: selection only shows checked-in players ----
   await newSession(w, 'Badminton S1', ['zz_ui_admin', 'zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3', 'zz_ui_p4']);
@@ -114,6 +137,7 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   assert(/No one is checked in yet/.test(txt(w, C(w, S1))), 'note: nobody checked in');
   ok('before check-in, the match form lists nobody and says: "No one is checked in yet. An admin needs to check players in before a match can be created."');
   click(w, btn(w, 'Cancel', C(w, S1)));
+  await until(w, () => C(w, S1).querySelector('.att-row'), 'attendance shown');
   { const r0 = C(w, S1).querySelector('.att-row'); assert(r0.querySelector('.att-id .who b') && r0.querySelector('.btns') && r0.querySelector('.att-id .mute'), 'attendance row is split into identity and buttons blocks'); assert(!C(w, S1).querySelector('.section .scroll'), 'no inner scroll area'); ok('attendance rows: name + status on one line, time below, buttons wrap on their own line (.att-id / .btns)'); }
   const attTitle = [...C(w, S1).querySelectorAll('.sec-head h2')].find(h => h.textContent.startsWith('Attendance'));
   assert(attTitle && /0\/5 here/.test(attTitle.textContent), 'Attendance section shows 0/5 here: ' + (attTitle && attTitle.textContent));
@@ -176,7 +200,7 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   const wanon = await load(); await until(wanon, () => C(wanon, S1) && C(wanon, S1).querySelector('.m.live'), 'anon sees live');
   assert(wanon.document.querySelectorAll('.cinc, .cdec').length === 0, 'visitors see the score but no counter buttons');
   ok('visitors see the live score without counter buttons');
-  const hist = async () => { click(w, btn(w, 'History', C(w, S1))); await until(w, () => C(w, S1).querySelector('.h'), 'history'); const n = C(w, S1).querySelectorAll('.h').length; click(w, btn(w, 'Hide history', C(w, S1))); return n; };
+  const hist = async () => { click(w, btn(w, 'Change log', C(w, S1))); await until(w, () => C(w, S1).querySelector('.h'), 'history'); const n = C(w, S1).querySelectorAll('.h').length; click(w, btn(w, 'Hide change log', C(w, S1))); return n; };
   assert(await hist() === 2, 'history has only 2 entries (created, match added): counters leave no trail');
   ok('no per-point history: after 6 counter taps the history still has only 2 entries');
 
@@ -206,8 +230,9 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   await openAdd(w, S1);
   click(w, seg(C(w, S1)).find(x => x.textContent === 'Schedule'));
   assert([...C(w, S1).querySelectorAll('.tscore input')].every(i => i.hidden), 'score inputs hidden for Scheduled');
-  assert(form(C(w, S1)).textContent === 'Schedule match', 'button reads Schedule match');
   pickTeams(w, S1, ['ZZ Three'], ['ZZ Four']);
+  { const one = C(w, S1).querySelector('[data-act=mkind][data-v="1v1"]'); if (one) click(w, one); }
+  assert(form(C(w, S1)).textContent === 'Schedule match', 'button reads Schedule match: ' + form(C(w, S1)).textContent);
   click(w, form(C(w, S1)));
   await until(w, () => C(w, S1).querySelector('.badge.sched'), 'scheduled row');
   ok('Scheduled match: no score inputs; shows a "Scheduled" badge and a Start button');
@@ -229,11 +254,11 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   assert(!C(w2, S1).querySelector('.att-row') && !/fair/.test(C(w2, S1).textContent) && !/fair/.test(C(wanon, S1).textContent), 'players and visitors do not see it');
   ok('standings have no admin columns; fair share sits in the admin-only Attendance section');
   const ad = C(wanon, S1).querySelector('.admins');
-  assert(ad && ad.querySelector('svg.gear') && /ZZ Admin/.test(ad.textContent), 'public admins line with gear');
+  assert(ad && /^Admins?: /.test(ad.textContent) && /ZZ Admin/.test(ad.textContent), 'public admins line');
   const adminRow = [...C(wanon, S1).querySelectorAll('tr')].find(r => r.textContent.includes('ZZ Admin'));
-  assert(adminRow && adminRow.querySelector('svg.gear'), 'gear next to the admin in the standings');
+  assert(adminRow && adminRow.querySelector('.gear'), 'gear next to the admin in the standings');
   const pRow = [...C(wanon, S1).querySelectorAll('tr')].find(r => r.textContent.includes('ZZ One'));
-  assert(!pRow.querySelector('svg.gear'), 'no gear next to normal players');
+  assert(!pRow.querySelector('.gear'), 'no gear next to normal players');
   ok('visitors see "' + ad.textContent.replace(/\s+/g, ' ').trim() + '" with the gear icon, and the gear next to ZZ Admin in standings');
 
   // ---- edit attendance times ----
@@ -256,6 +281,7 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   // ---- session S2: no-show ----
   await newSession(w, 'Badminton S2', ['zz_ui_p1', 'zz_ui_p2', 'zz_ui_p5']);
   const S2 = 'Badminton S2';
+  await until(w, () => C(w, S2).querySelector('.att-row'), 'S2 attendance');
   click(w, btn(w, 'Check in', row(C(w, S2), 'ZZ One'))); await until(w, () => row(C(w, S2), 'ZZ One').querySelector('.st.in'), 'S2 P1 in');
   assert(!btn(w, 'No-show', row(C(w, S2), 'ZZ One')), 'no No-show button for a checked-in player');
   { const nb = btn(w, 'No-show', row(C(w, S2), 'ZZ Five')); assert(nb.classList.contains('sec') && nb.classList.contains('sm') && nb.classList.contains('danger') && !nb.classList.contains('ghost'), 'No-show is an outlined pill button, not a text link'); ok('No-show is an outlined danger pill button (class: ' + nb.className + ')'); }
@@ -271,9 +297,11 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   click(w, btn(w, 'Check in', row(C(w, S2), 'ZZ Five'))); await until(w, () => row(C(w, S2), 'ZZ Five').querySelector('.st.in') && !row(C(w, S2), 'ZZ Five').querySelector('.st.ns'), 'check-in clears');
   ok('checking in clears the no-show');
   click(w, btn(w, 'Close session', C(w, S2))); click(w, btn(w, 'Tap to confirm', C(w, S2)));
-  await until(w, () => !C(w, S2), 'S2 closed');
+  await until(w, () => !C(w, S2).querySelector('[data-act=close]'), 'S2 closed');
+  click(w, w.document.querySelector('[data-tab=live]'));
+  await until(w, () => ![...w.document.querySelectorAll('#view [data-card] h3')].some(h => h.textContent.startsWith(S2)), 'S2 off the live list');
   click(w, w.document.querySelector('[data-tab=mine]')); await until(w, () => C(w, S2), 'S2 in My sessions');
-  click(w, C(w, S2).querySelector('.session-head')); await until(w, () => C(w, S2).querySelector('table'), 'expanded');
+  await until(w, () => C(w, S2).querySelector('table'), 'expanded');
   await until(w, () => row(C(w, S2), 'ZZ Two'), 'attendance loaded for finished session');
   assert(/No-show \(auto\)/.test(txt(w, row(C(w, S2), 'ZZ Two'))), 'ZZ Two (never checked in) is No-show (auto)');
   const trs = [...C(w, S2).querySelectorAll('tr')].find(r => r.textContent.includes('ZZ Two'));
@@ -301,12 +329,14 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   click(wr, one); assert(!one.classList.contains('open'), 'tap again collapses');
   ok('upcoming players are .pcard cards (3 in a .pgrid); a tap toggles the expanded full-name state');
   const adm = cardsCup.querySelector('.admins');
-  assert(adm && [...adm.querySelectorAll('.adm-i')].every(i => i.querySelector('svg.gear')), 'every admin item keeps its gear inside the same nowrap unit');
-  ok('admins line: each gear sits inside the same unit as its name (' + adm.querySelectorAll('.adm-i').length + ' admins)');
-  click(wr, btn(wr, 'Cancel session', cardsCup)); click(wr, btn(wr, 'Tap to confirm', C(wr, 'Cards Cup'))); await until(wr, () => !C(wr, 'Cards Cup'), 'cleanup cup');
+  assert(adm && [...adm.querySelectorAll('.adm-i')].every(i => i.textContent.trim().length > 0), 'every admin is its own item');
+  ok('admins line: one item per admin (' + adm.querySelectorAll('.adm-i').length + ' admins)');
+  click(wr, btn(wr, 'Cancel session', cardsCup)); click(wr, btn(wr, 'Tap to confirm', C(wr, 'Cards Cup'))); await until(wr, () => !C(wr, 'Cards Cup').querySelector('[data-act=close]'), 'cleanup cup');
+  click(wr, wr.document.querySelector('[data-tab=live]'));
+  await until(wr, () => !wr.document.querySelector('#view').textContent.includes('Cards Cup'), 'cup off the list');
 
   // ---- inline add-user passcode prompt/validation on the picker ----
-  click(w, w.document.querySelector('[data-tab=new]')); await until(w, () => all(w).querySelector('[data-in=q]'), 'new session');
+  click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=q]'), 'new session');
   await sleep(400); await search(w, all(w), 'Zed Quill');
   await until(w, () => all(w).querySelector('.res.add-new'), 'add-new'); click(w, all(w).querySelector('.res.add-new'));
   await until(w, () => all(w).querySelector('.newuser'), 'nu form');
@@ -315,4 +345,4 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   click(w, btn(w, 'Add & select', all(w))); await until(w, () => /exactly 6 digits/.test(txt(w, all(w).querySelector('.newuser'))), 'inline reject');
   ok('inline add-user form shows the passcode prompt and rejects "12ab56"');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

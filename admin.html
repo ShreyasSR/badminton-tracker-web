@@ -4,21 +4,61 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <title>Badminton Tracker – Admin</title>
-<link rel="stylesheet" href="assets/style.css?v=202612241711">
+<style>
+  /* inline, so the loading screen works even if a file fails */
+  body{background:#121212}
+  #boot{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;background:#121212;color:#b3b3b3;font:16px/1.4 system-ui,sans-serif;text-align:center}
+  body.booting #boot{display:flex}
+  #boot button{display:none;border:0;border-radius:500px;padding:12px 28px;background:#1ed760;color:#000;font-weight:700}
+  #boot.failed button{display:block}
+  #boot.failed i{display:none}
+  #boot i{width:28px;height:28px;border-radius:50%;border:3px solid #333;border-top-color:#b3b3b3;animation:boot .8s linear infinite}
+  @keyframes boot{to{transform:rotate(360deg)}}
+</style>
+<script>
+  // The app is shown only once every file has arrived and the first screen is drawn.
+  let bootFailed = false;
+  const bootFail = msg => { const b = document.getElementById('boot'); if (!b || !document.body.classList.contains('booting')) return; b.querySelector('p').textContent = msg; b.classList.add('failed'); };
+  const booted = () => { if (!bootFailed) document.body.classList.remove('booting'); };
+  addEventListener('error', e => { const t = e.target; if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) { bootFailed = true; bootFail("Couldn't load the app. Check your connection."); } }, true);
+  setTimeout(() => bootFail('This is taking too long. Check your connection.'), 15000);
+</script>
+<link rel="stylesheet" href="assets/style.css?v=202612242230">
 </head>
-<body>
+<body class="booting">
+<div id="boot" role="status"><i></i><p>Loading…</p><button type="button" onclick="location.reload()">Retry</button></div>
 <main>
-<div class="topbar"><h1>🏸 User admin</h1><a href="index.html" class="mute">← Tracker</a></div>
+<div class="adminbar"><button type="button" class="ibtn back" id="back" aria-label="Back" title="Back"></button><h1><span id="title">Users</span></h1></div>
 <div id="view"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612241711"></script>
+<script src="assets/app.js?v=202612242230"></script>
 <script>
-let me = null, users = [], roles = [], editId = null, resetId = null, armed = null, uq = '';
+let me = null, users = [], roles = [], uq = '';
+let sheet = null, invite = null, confirmDel = false, nameTouched = false;
 let msg = '', err = '', loginErr = '';
+const form = {name: '', username: '', role: 'player', pass: ''};
 
 const roleLabel = r => r.replace('_', ' ');
+const initials = n => { const w = n.trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)).toUpperCase(); };
+const openId = () => (location.hash.match(/^#u=(.+)$/) || [])[1] || null;
+const person = () => users.find(u => u.id === openId());
+const BACK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>';
+function newPasscode() {
+  let p;
+  do { p = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'); } while (new Set(p).size < 3);
+  return p;
+}
+function suggest(name) {
+  const base = name.toLowerCase().trim().replace(/\s+/g, '.').replace(/[^a-z0-9_.-]/g, '').slice(0, 22);
+  if (base.length < 3) return base;
+  let u = base, n = 2;
+  while (users.some(x => x.username.toLowerCase() === u)) u = base + n++;
+  return u;
+}
+const inviteText = v => `You've been added to Badminton Tracker.\nOpen ${location.href.replace(/admin\.html.*$/, '')}\nUsername: ${v.username}\nTemporary passcode: ${v.pass}\nYou'll be asked to choose your own when you first log in.`;
 
 async function load() {
   try {
@@ -28,10 +68,9 @@ async function load() {
 }
 
 function renderLogin(v) {
-  v.innerHTML = `<div class="card"><h2>Super admin login</h2>
-    <form id="lf" class="stack">
-      <input type="text" id="lu" placeholder="Username" autocomplete="username" autocapitalize="none" required>
-      <input type="password" id="lp" placeholder="Passcode" autocomplete="current-password" required>
+  v.innerHTML = `<div class="loginbox"><form id="lf" class="stack">
+      <div><label class="lbl" for="lu">Username</label><input type="text" id="lu" autocomplete="username" autocapitalize="none" required></div>
+      <div><label class="lbl" for="lp">Passcode</label><input type="password" id="lp" autocomplete="current-password" required></div>
       <div class="form-actions"><button class="pri" type="submit">Log in</button></div>
     </form><p class="err">${esc(loginErr)}</p></div>`;
   $('lf').onsubmit = async e => {
@@ -39,6 +78,7 @@ function renderLogin(v) {
     try {
       me = await login($('lu').value.trim(), $('lp').value);
       loginErr = '';
+      if (me.must_change_passcode) { location.href = 'index.html'; return; }
       if (!can(me, 'edit_users')) { loginErr = 'You do not have access to user management.'; await logout(); me = null; render(); return; }
       await load();
     } catch (e) { loginErr = e.message; render(); }
@@ -50,99 +90,131 @@ function visibleUsers() {
   if (!q) return users;
   return users.filter(u => [u.display_name, u.username, roleLabel(u.role), u.active ? '' : 'inactive'].some(t => (t || '').toLowerCase().includes(q)));
 }
+const userRow = u => `<button type="button" class="urow" data-u="${u.id}"><span class="av" aria-hidden="true">${esc(initials(u.display_name))}</span>
+  <span class="grow"><b>${esc(u.display_name)}</b><span class="mute small">@${esc(u.username)}</span></span>
+  ${u.role === 'player' ? '' : `<span class="badge">${esc(roleLabel(u.role))}</span>`}${u.active ? '' : '<span class="badge off">inactive</span>'}<span class="chev" aria-hidden="true">›</span></button>`;
+const listRows = () => visibleUsers().map(userRow).join('') || `<p class="mute pad">${uq.trim() ? 'No users match “' + esc(uq.trim()) + '”.' : 'No users.'}</p>`;
+const note = () => `${err && !sheet ? `<p class="err">${esc(err)}</p>` : ''}${msg ? `<p class="ok" role="status">${esc(msg)}</p>` : ''}`;
+const roleOptions = sel => roles.map(r => `<option value="${esc(r.name)}" ${r.name === sel ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('');
 
-function userRow(u) {
-  const isMe = me && u.id === me.id;
-  return `<div class="urow ${editId === u.id || resetId === u.id ? 'sel' : ''}">
-    <div class="uid"><div class="who"><b>${esc(u.display_name)}</b> <span class="mute">@${esc(u.username)}</span></div>
-      <div class="badges"><span class="badge">${esc(roleLabel(u.role))}</span>${u.active ? '' : ' <span class="badge off">inactive</span>'}${isMe ? ' <span class="badge">you</span>' : ''}</div></div>
-    <div class="uacts"><button class="sec sm" data-ed="${u.id}">Edit</button><button class="sec sm" data-pw="${u.id}">Passcode</button>
-      ${can(me, 'delete_users') ? `<button class="sec sm danger" data-rm="${u.id}">${armed === u.id ? 'Tap to confirm' : 'Delete'}</button>` : ''}</div></div>`;
+function listPage() {
+  return `${note()}<div class="row toolbar"><input type="text" inputmode="search" id="us" placeholder="Search" value="${esc(uq)}" autocomplete="off" autocapitalize="none" aria-label="Search users">
+      ${can(me, 'add_users') ? '<button type="button" class="pri" id="add">Add user</button>' : ''}</div>
+    <p class="mute small" id="count">${users.length} users</p>
+    <div class="group" id="list">${listRows()}</div>
+    ${me.role === 'super_admin' ? `<details class="group roles"><summary>Roles and permissions</summary>${roles.map(r => `<p><b>${esc(roleLabel(r.name))}</b><br><span class="mute small">${esc(r.description)}<br>${r.permissions.map(p => esc(p.permission) + ' (' + esc(p.scope) + ')').join(', ')}</span></p>`).join('')}</details>` : ''}`;
 }
 
-function userModal() {
-  const u = users.find(x => x.id === (editId || resetId));
-  if (!u) return '';
-  const head = `<div class="modal-head"><div class="avatar-lg" aria-hidden="true">${esc((u.display_name || '?').trim().charAt(0).toUpperCase())}</div>
-    <div class="grow"><h3>${esc(u.display_name)}</h3><div class="mute">@${esc(u.username)}</div>
-    <div style="margin-top:6px"><span class="badge">${esc(roleLabel(u.role))}</span> ${u.active ? '' : '<span class="badge off">inactive</span>'}${me && u.id === me.id ? ' <span class="badge">you</span>' : ''}</div></div>
-    <button class="ghost" data-cn="1" aria-label="Close">×</button></div>`;
-  const body = editId ? `<div class="modal-body stack"><p class="lbl" style="margin:0">Edit user</p>
-      <div><label class="lbl">Display name</label><input type="text" id="en" maxlength="40" value="${esc(u.display_name)}" placeholder="Name"></div>
-      <div><label class="lbl">Role</label><select id="er">${roles.map(r => `<option value="${esc(r.name)}" ${r.name === u.role ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('')}</select></div>
-      <label class="check"><input type="checkbox" id="ea" ${u.active ? 'checked' : ''}> Active (can log in)</label>
-      <p class="err" style="margin:0">${esc(err)}</p>
-      <div class="form-actions"><button class="sec" data-cn="1">Cancel</button><button class="pri" data-sv="${u.id}">Save</button></div></div>`
-    : `<div class="modal-body stack"><p class="lbl" style="margin:0">Reset passcode</p>
-      <div><label class="lbl">New passcode</label><input type="text" id="rp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits" autocomplete="off"></div>
-      <p class="hint" style="margin:0">${esc(PASSCODE_HINT)}</p>
-      <p class="mute small" style="margin:0">${esc(u.display_name)} will be signed out everywhere.</p>
-      <p class="err" style="margin:0">${esc(err)}</p>
-      <div class="form-actions"><button class="sec" data-cn="1">Cancel</button><button class="pri" data-rs="${u.id}">Set passcode</button></div></div>`;
-  return `<div class="modal-backdrop" id="mb"><div class="modal" role="dialog" aria-modal="true" aria-label="${editId ? 'Edit' : 'Reset passcode for'} ${esc(u.display_name)}">${head}${body}</div></div>`;
+function personPage(u) {
+  const self = u.id === me.id;
+  const danger = !can(me, 'delete_users') || self ? '' : confirmDel
+    ? `<div class="group warn" role="alertdialog" aria-label="Delete ${esc(u.display_name)}"><p><b>Delete ${esc(u.display_name)} for good?</b></p>
+        <p class="mute small">Their account and personal stats are removed and cannot be restored. Matches they played stay, with their name on them. To only stop them logging in, deactivate instead.</p>
+        <div class="form-actions"><button type="button" class="sec" id="nodel">Keep user</button><button type="button" class="sec danger" id="dodel">Delete permanently</button></div></div>`
+    : '<button type="button" class="ghost danger block" id="del">Delete user…</button>';
+  return `${note()}<div class="phead"><span class="av lg" aria-hidden="true">${esc(initials(u.display_name))}</span><div><h3>${esc(u.display_name)}</h3><div class="mute">@${esc(u.username)}${u.active ? '' : ' · inactive'}${self ? ' · you' : ''}</div></div></div>
+    <div class="group pad stack">
+      <div><label class="lbl" for="en">Display name</label><input type="text" id="en" maxlength="40" value="${esc(u.display_name)}"></div>
+      <div><label class="lbl" for="er">Role</label><select id="er">${roleOptions(u.role)}</select></div>
+      <div class="form-actions"><button type="button" class="pri" id="save">Save</button></div></div>
+    <div class="group">
+      ${self ? '' : `<button type="button" class="gbtn" id="active"><b>${u.active ? 'Deactivate' : 'Reactivate'}</b><span class="mute small">${u.active ? 'Signs them out and blocks login. History and stats are kept.' : 'Lets them log in again.'}</span></button>`}
+      <button type="button" class="gbtn" id="reset"><b>Reset passcode</b><span class="mute small">Makes a new temporary passcode and signs them out.</span></button></div>
+    ${danger}`;
+}
+
+function sheetHtml() {
+  if (!sheet) return '';
+  const head = t => `<div class="modal-head"><h3 class="grow">${t}</h3><button type="button" class="ghost" data-close aria-label="Close">×</button></div>`;
+  const body = sheet === 'invite'
+    ? `${head(invite.reset ? 'New passcode' : 'User added')}<div class="modal-body stack"><p style="margin:0">Send this to <b>${esc(invite.name)}</b>. The passcode is shown only now.</p>
+        <textarea id="invite" readonly rows="6">${esc(inviteText(invite))}</textarea>
+        <div class="form-actions"><button type="button" class="sec" data-close>Done</button><button type="button" class="pri" id="copy">Copy invite</button></div></div>`
+    : `${head('Add user')}<form class="modal-body stack" id="af">
+        <div><label class="lbl" for="an">Display name</label><input type="text" id="an" maxlength="40" placeholder="e.g. Priya N" value="${esc(form.name)}" autocomplete="off" required></div>
+        <div><label class="lbl" for="au">Username</label><input type="text" id="au" maxlength="24" placeholder="suggested from the name" value="${esc(form.username)}" autocapitalize="none" autocomplete="off" required></div>
+        <div><label class="lbl" for="ar">Role</label><select id="ar">${roleOptions(form.role)}</select></div>
+        <p class="hint" style="margin:0">A temporary passcode is created for them. They choose their own when they first log in.</p>
+        <p class="err" style="margin:0">${esc(err)}</p>
+        <div class="form-actions"><button type="button" class="sec" data-close>Cancel</button><button class="pri" type="submit">Add user</button></div></form>`;
+  return `<div class="modal-backdrop" id="mb"><div class="modal" role="dialog" aria-modal="true">${body}</div></div>`;
+}
+
+const closeSheet = () => { sheet = null; invite = null; err = ''; render(); };
+async function act(fn, ok) {
+  err = ''; msg = '';
+  try { await fn(); msg = ok; confirmDel = false; await load(); return true; }
+  catch (e) { err = e.message; if (e.code === 'unauthenticated') me = null; render(); return false; }
+}
+
+function bindList() {
+  document.querySelectorAll('.urow').forEach(b => b.onclick = () => { msg = err = ''; confirmDel = false; history.pushState({u: true}, '', '#u=' + b.dataset.u); render(); window.scrollTo(0, 0); });
 }
 
 function renderApp(v) {
-  v.innerHTML = `<div class="card"><div class="topbar"><h2 style="margin:0">Signed in as ${esc(me.display_name)}</h2><button class="sec" id="lo">Log out</button></div></div>
-    <div class="card"><h2>Add user</h2>
-      <form id="af" class="stack">
-        <div class="form-grid">
-          <div><label class="lbl" for="au">Username</label><input type="text" id="au" placeholder="e.g. priya.n" maxlength="24" autocapitalize="none" autocomplete="off" required></div>
-          <div><label class="lbl" for="an">Display name</label><input type="text" id="an" placeholder="e.g. Priya N" maxlength="40" required></div>
-          <div><label class="lbl" for="ap">Passcode</label><input type="text" id="ap" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 digits" autocomplete="off" required></div>
-          <div><label class="lbl" for="ar">Role</label><select id="ar">${roles.map(r => `<option value="${esc(r.name)}" ${r.name === 'player' ? 'selected' : ''}>${esc(roleLabel(r.name))}</option>`).join('')}</select></div>
-        </div>
-        <p class="hint" style="margin:0">${esc(PASSCODE_HINT)}</p>
-        <div class="form-actions"><button class="pri" type="submit">Add user</button></div>
-      </form></div>
-    <div class="card"><h2>Users (${uq.trim() ? visibleUsers().length + ' of ' + users.length : users.length})</h2>
-      ${!(editId || resetId) && err ? `<p class="err">${esc(err)}</p>` : ''}${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
-      <input type="text" id="us" placeholder="Search by name, username or role" value="${esc(uq)}" autocomplete="off" autocapitalize="none" aria-label="Search users" style="margin-bottom:12px">
-      <div class="section"><div class="scroll" style="max-height:480px;padding:0 12px">${visibleUsers().map(userRow).join('') || `<p class="mute">${uq.trim() ? 'No users match “' + esc(uq.trim()) + '”.' : 'No users.'}</p>`}</div></div></div>
-    ${me.role === 'super_admin' ? `<div class="card"><h2>Roles</h2>${roles.map(r => `<p style="margin:0 0 8px"><b>${esc(roleLabel(r.name))}</b><br><span class="mute">${esc(r.description)}</span><br>
-      <span class="mute">${r.permissions.map(p => esc(p.permission) + ' (' + esc(p.scope) + ')').join(', ')}</span></p>`).join('')}</div>` : ''}${(editId || resetId) ? userModal() : ''}`;
-  document.body.style.overflow = (editId || resetId) ? 'hidden' : '';
-  const mb = $('mb');
-  if (mb) { mb.onclick = e => { if (e.target === mb) { editId = resetId = null; err = ''; render(); } }; const f = $('en') || $('rp'); if (f) { f.focus(); f.select && f.select(); } }
-
-  const act = async (fn, ok) => {
-    err = ''; msg = '';
-    try { await fn(); msg = ok; editId = resetId = armed = null; await load(); }
-    catch (e) { err = e.message; if (e.code === 'unauthenticated') me = null; render(); }
+  const u = person();
+  $('title').textContent = u ? 'User' : 'Users';
+  v.innerHTML = (u ? personPage(u) : listPage()) + sheetHtml();
+  document.body.style.overflow = sheet ? 'hidden' : '';
+  if (!u) {
+    bindList();
+    $('us').oninput = e => { uq = e.target.value; $('list').innerHTML = listRows(); $('count').textContent = uq.trim() ? `${visibleUsers().length} of ${users.length} users` : `${users.length} users`; bindList(); };
+    if ($('add')) $('add').onclick = () => { Object.assign(form, {name: '', username: '', role: 'player'}); nameTouched = false; msg = err = ''; sheet = 'add'; render(); $('an').focus(); };
+  } else {
+    const update = (name, role, active, ok) => act(() => rpc('update_user', {p_user_id: u.id, p_display_name: name, p_role: role, p_active: active}), ok);
+    $('save').onclick = () => update($('en').value, $('er').value, u.active, 'Saved.');
+    if ($('active')) $('active').onclick = () => update(u.display_name, u.role, !u.active, u.active ? 'Deactivated. They can no longer log in.' : 'Reactivated.');
+    $('reset').onclick = async () => {
+      const pass = newPasscode();
+      if (await act(() => rpc('reset_passcode', {p_user_id: u.id, p_new_passcode: pass}), '')) {
+        if (u.id === me.id) { me = null; loginErr = `Your new passcode is ${pass}. Log in with it.`; } else { invite = {name: u.display_name, username: u.username, pass, reset: true}; sheet = 'invite'; }
+        render();
+      }
+    };
+    if ($('del')) $('del').onclick = () => { confirmDel = true; render(); $('nodel').scrollIntoView({block: 'nearest'}); };
+    if ($('nodel')) $('nodel').onclick = () => { confirmDel = false; render(); };
+    if ($('dodel')) $('dodel').onclick = async () => {
+      if (await act(() => rpc('delete_user', {p_user_id: u.id}), `${u.display_name} was deleted. Their past matches keep their name.`)) { history.replaceState(null, '', location.pathname); render(); }
+    };
+  }
+  if (!sheet) return;
+  $('mb').onclick = e => { if (e.target === $('mb')) closeSheet(); };
+  v.querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheet);
+  if (sheet === 'invite') $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(inviteText(invite)); $('copy').textContent = 'Copied'; }
+    catch (e) { $('invite').select(); $('copy').textContent = 'Select and copy'; }
   };
-  $('us').oninput = e => { uq = e.target.value; render(); const i = $('us'); if (i) { i.focus(); i.setSelectionRange(uq.length, uq.length); } };
-  $('lo').onclick = async () => { await logout(); me = null; users = []; render(); };
-  $('af').onsubmit = e => {
-    e.preventDefault();
-    if (!isSixDigits($('ap').value)) { err = INPUT_FIELDS.passcode; msg = ''; render(); return; }
-    act(() => rpc('create_user', {p_username: $('au').value, p_display_name: $('an').value, p_passcode: $('ap').value, p_role: $('ar').value}), 'User added.');
-  };
-  v.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { editId = b.dataset.ed; resetId = armed = null; err = msg = ''; render(); });
-  v.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => { resetId = b.dataset.pw; editId = armed = null; err = msg = ''; render(); });
-  v.querySelectorAll('[data-cn]').forEach(b => b.onclick = () => { editId = resetId = armed = null; render(); });
-  v.querySelectorAll('[data-sv]').forEach(b => b.onclick = () =>
-    act(() => rpc('update_user', {p_user_id: b.dataset.sv, p_display_name: $('en').value, p_role: $('er').value, p_active: $('ea').checked}), 'User updated.'));
-  v.querySelectorAll('[data-rs]').forEach(b => b.onclick = () => {
-    if (!isSixDigits($('rp').value)) { err = INPUT_FIELDS.passcode; msg = ''; render(); return; }
-    act(() => rpc('reset_passcode', {p_user_id: b.dataset.rs, p_new_passcode: $('rp').value}), 'Passcode reset. Existing sessions were signed out.');
-  });
-  v.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
-    if (armed !== b.dataset.rm) { armed = b.dataset.rm; render(); return; }
-    act(() => rpc('delete_user', {p_user_id: b.dataset.rm}), 'User deleted. Their past matches keep their name.');
-  });
+  if (sheet === 'add') {
+    $('an').oninput = e => { form.name = e.target.value; if (!nameTouched) $('au').value = form.username = suggest(form.name); };
+    $('au').oninput = e => { form.username = e.target.value; nameTouched = !!form.username; };
+    $('ar').onchange = e => { form.role = e.target.value; };
+    $('af').onsubmit = async e => {
+      e.preventDefault();
+      const pass = newPasscode(), v2 = {name: form.name.trim(), username: form.username.trim(), pass};
+      if (await act(() => rpc('create_user', {p_username: v2.username, p_display_name: v2.name, p_passcode: pass, p_role: form.role}), '')) { invite = v2; sheet = 'invite'; render(); }
+    };
+  }
 }
 
 function render() {
   const v = $('view');
-  if (!me) renderLogin(v); else renderApp(v);
+  if (!me) { $('title').textContent = 'Log in'; document.body.style.overflow = ''; renderLogin(v); } else renderApp(v);
 }
 
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && (editId || resetId)) { editId = resetId = null; err = ''; render(); } });
+$('back').innerHTML = BACK;
+$('back').onclick = () => {
+  if (!openId()) { location.href = 'index.html'; return; }
+  if (history.state && history.state.u) history.back(); else { history.replaceState(null, '', location.pathname); render(); }
+};
+window.addEventListener('popstate', () => { sheet = null; confirmDel = false; msg = err = ''; if (me) render(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) closeSheet(); });
 
 (async () => {
   me = await whoami();
+  if (me && me.must_change_passcode) { location.href = 'index.html'; return; }
   if (me && !can(me, 'edit_users')) { await logout(); me = null; loginErr = 'You do not have access to user management.'; }
   if (me) await load(); else render();
+  if (typeof booted === 'function') booted();
 })();
 </script>
 </body>

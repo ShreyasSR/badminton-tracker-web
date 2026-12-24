@@ -62,7 +62,7 @@ Admins can record a result ("Anish Naveen 21, Shreyas Yeshwanth 10") in **Add ma
   -- cost = tokens / 1e6 * your current price per 1M input tokens
   ```
 - Logs: Supabase dashboard → Edge Functions → voice-match → Logs (outcome code, time and token count only; no audio or names).
-- Experiments: `tts/` has the notebook used to design the questions.
+- Experiments: `voice/` has the notebook used to design the questions.
 
 ## Running tests locally (never against the live project)
 Needs Docker. All tests run against a throwaway Supabase on your machine.

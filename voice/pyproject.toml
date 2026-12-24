@@ -1,5 +1,5 @@
 [project]
-name = "badminton-tts"
+name = "badminton-voice"
 version = "0.1.0"
 description = "Voice-to-score experiments for Badminton Tracker (Gemini Decisions API)"
 requires-python = ">=3.11,<3.14"

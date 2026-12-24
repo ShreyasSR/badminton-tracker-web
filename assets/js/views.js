@@ -12,14 +12,23 @@ function renderNav() {
     if (can(me, 'add_sessions')) t.push(['new', 'New session', NAV_ICONS.new]);
     t.push(['stats', 'Stats', ICON_STATS]);
   }
+  // Inside a session the "+" adds a match to it.
+  const open = me && inSession() ? sessionById(openId) : null;
+  const blocked = open ? addBlock(open) : '';
+  if (open) {
+    const i = t.findIndex(x => x[0] === 'new');
+    t.splice(i < 0 ? 2 : i, i < 0 ? 0 : 1, ['add', sessionEnded(open.session) && !open.session.backdated ? 'Add missed match' : 'Add match', NAV_ICONS.new]);
+  }
   t.push(['account', me ? 'Account' : 'Log in', AVATAR]);
-  $('nav').innerHTML = t.map(([k, label, icon]) => `<button type="button" class="${tab === k || (k === 'account' && tab === 'venues') ? 'on' : ''} nav-${k}${k === 'account' ? ' avatar' : ''}" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ''} ${k === 'account' ? `title="${me ? esc(me.display_name) : 'Log in'}" aria-label="${me ? 'Account: ' + esc(me.display_name) : 'Log in'}"` : ''}><span class="nico">${icon}</span><span class="nlab">${label}</span></button>`).join('');
+  $('nav').innerHTML = t.map(([k, label, icon]) => k === 'add' ? `<button type="button" class="nav-new nav-add ${blocked ? 'off' : ''}" data-add="${openId}" aria-disabled="${!!blocked}"><span class="nico">${icon}</span><span class="nlab">${label}</span></button>` : `<button type="button" class="${tab === k || (k === 'account' && tab === 'venues') ? 'on' : ''} nav-${k}${k === 'account' ? ' avatar' : ''}" data-tab="${k}" ${tab === k ? 'aria-current="page"' : ''} ${k === 'account' ? `title="${me ? esc(me.display_name) : 'Log in'}" aria-label="${me ? 'Account: ' + esc(me.display_name) : 'Log in'}"` : ''}><span class="nico">${icon}</span><span class="nlab">${label}</span></button>`).join('');
 }
 
 function standingsSection(rows, p) {
   const flags = new Map(p ? p.players.map(x => [pkey(x), x]) : []);
   const g = p ? p.session : {};
-  const rk = ranks(rows), draws = rows.some(r => r.drawn);
+  // nobody who hasn't played is ranked above someone who has
+  rows = [...rows].sort((a, b) => !a.played - !b.played);
+  const rk = ranks(rows).map((n, i) => rows[i].played ? n : '–'), draws = rows.some(r => r.drawn);
   const table = rows.length ? `<table class="stand"><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th>${draws ? '<th title="Draws">D</th>' : ''}<th>L</th><th>Win%</th><th>+/−</th></tr>
     ${rows.map((r, i) => `<tr><td>${rk[i]}</td><td class="name">${mark(r, g)}${esc(r.name)}${isMe(r) ? ' <span class="you">You</span>' : ''}${(flags.get(pkey(r)) || {}).no_show ? ' <span class="st ns">No-show</span>' : ''}</td><td>${r.played}</td><td>${r.won}</td>${draws ? `<td>${r.drawn || 0}</td>` : ''}<td>${r.lost}</td>
     <td>${r.played ? Math.round(100 * r.won / r.played) + '%' : '–'}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table>` : '<div class="pad mute">No players.</div>';
@@ -44,10 +53,10 @@ function matchRow(m, canEdit, canDel, id, canHist, canScore, canRepeat) {
   const histBtn = canHist && edited ? `<button class="ghost mg" data-act="mhist" data-g="${id}" data-m="${m.id}">History</button>` : '';
   const editBtn = canEdit ? `<button class="ibtn mg" type="button" title="Edit match" aria-label="Edit match" data-act="editm" data-g="${id}" data-m="${m.id}">${ICON_EDIT}</button>` : '';
   const delBtn = canDel ? `<button class="ibtn danger mg" type="button" title="Delete match" aria-label="Delete match" data-act="delm" data-g="${id}" data-m="${m.id}">${ICON_TRASH}</button>` : '';
-  const repBtn = canRepeat ? `<button class="ibtn" type="button" title="Repeat this match" aria-label="Repeat match" data-act="mrepeat" data-g="${id}" data-m="${m.id}">${ICON_REPEAT}</button>` : '';
+  const repBtn = canRepeat ? `<button class="rematch" type="button" title="Same teams again" aria-label="Rematch" data-act="mrepeat" data-g="${id}" data-m="${m.id}">${ICON_REPEAT}<span>Rematch</span></button>` : '';
   const icons = (repBtn || editBtn || delBtn) ? `<div class="macts">${repBtn}${editBtn}${delBtn}</div>` : '';
   const A = esc(names(m.team_a)), B = esc(names(m.team_b));
-  const when = `<span class="mute small">${fmt(m.created_at)}${edited ? ` · <span class="edited">edited ${fmt(m.updated_at)}</span>` : ''}</span>`;
+  const when = `<span class="mute small">${fmtT(m.created_at)}${edited ? ' · <span class="edited">edited</span>' : ''}</span>`;
   const side = (cls, label, right) => `<div class="side2 ${cls}"><span class="tn">${label}</span>${right}</div>`;
   if (st === 'live') {
     const lead = m.score_a === m.score_b ? ['', ''] : (m.score_a > m.score_b ? ['win', 'lose'] : ['lose', 'win']);
@@ -127,14 +136,15 @@ function attendanceSection(p, s, a, canEdit) {
   const here = a.players.filter(x => x.checked_in).length;
   const extra = `${canAct && a.players.some(x => !x.checked_in) ? `<button class="ghost act" type="button" data-act="ciall" data-g="${g.id}">Check in all</button>` : ''}<button class="ghost" type="button" data-act="attopen" data-g="${g.id}">${s.attOpen ? 'Hide' : 'Show'}</button>`;
   const rows = a.players.map(x => {
-    const st = x.no_show ? `<span class="st ns">No-show${x.no_show_auto ? ' (auto)' : ''}</span>` : x.checked_in ? '<span class="st in">Here</span>' : x.present_seconds > 0 ? `<span class="st away">${a.ended ? 'Checked out' : 'Away'}</span>` : '<span class="st none">Not checked in</span>';
+    // "Here" and "Not checked in" are what the switch already shows, so only exceptions are visible tags.
+    const st = x.no_show ? `<span class="st ns">No-show${x.no_show_auto ? ' (auto)' : ''}</span>` : x.checked_in ? '<span class="st in sr">Here</span>' : x.present_seconds > 0 ? (a.ended ? '<span class="st away sr">Checked out</span>' : '<span class="st away">Left</span>') : '<span class="st none sr">Not checked in</span>';
     const ns = !canAct || !x.user_id ? '' : (x.no_show ? (x.no_show_auto ? '' : `<button class="sec sm" type="button" data-act="nsu" data-g="${g.id}" data-u="${x.user_id}">Undo no-show</button>`) : (!x.checked_in && !x.batches.length ? `<button class="sec sm danger" type="button" data-act="nsh" data-g="${g.id}" data-u="${x.user_id}">No-show</button>` : ''));
-    const btn = !canAct || !x.user_id ? '' : (x.checked_in ? `<button class="sec sm" type="button" data-act="cout" data-g="${g.id}" data-u="${x.user_id}">Check out</button>` : `<button class="pri sm" type="button" data-act="cin" data-g="${g.id}" data-u="${x.user_id}">Check in</button>`);
+    const btn = !canAct || !x.user_id ? '' : `<button class="switch ${x.checked_in ? 'on' : ''}" type="button" role="switch" aria-checked="${x.checked_in}" data-act="${x.checked_in ? 'cout' : 'cin'}" data-g="${g.id}" data-u="${x.user_id}" aria-label="${x.checked_in ? 'Check out' : 'Check in'} ${esc(x.name)}" title="${x.checked_in ? 'Check out' : 'Check in'}"><i></i></button>`;
     const edit = canEdit && x.user_id ? `<button class="ghost mg" type="button" data-act="attedit" data-g="${g.id}" data-u="${x.user_id}">Edit times</button>` : '';
-    const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''} · played ${x.played}${x.fair_share === null ? '' : ` · fair ${x.fair_share.toFixed(1)} <span class="${x.diff < -0.05 ? 'neg' : x.diff > 0.05 ? 'pos' : ''}">(${x.diff > 0 ? '+' : ''}${x.diff.toFixed(1)})</span>`}</div></div><div class="btns">${btn}${ns}${edit}</div></div>`;
+    const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''} · played ${x.played}${x.fair_share === null ? '' : ` · fair ${x.fair_share.toFixed(1)} <span class="${x.diff < -0.05 ? 'neg' : x.diff > 0.05 ? 'pos' : ''}">(${x.diff > 0 ? '+' : ''}${x.diff.toFixed(1)})</span>`}</div></div><div class="btns">${ns}${edit}${btn}</div></div>`;
     return row + (s.attEdit && s.attEdit.uid === x.user_id ? attEditor(g.id, s.attEdit) : '');
   }).join('');
-  return section('Attendance', {count: a.ended ? `${a.players.filter(x => x.present_seconds > 0).length} attended` : `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush">${rows}<p class="hint small">Admin only. Fair = completed matches × time present ÷ session time; the bracket is played minus fair. ${a.ended ? 'The session has ended: everyone was checked out automatically at the end time.' : 'Check in starts a timer at the current time; Check out stops it. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
+  return section('Attendance', {count: a.ended ? `${a.players.filter(x => x.present_seconds > 0).length} attended` : `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush">${rows}<p class="hint small">Admin only. Fair = completed matches × time present ÷ session time; the bracket is played minus fair. ${a.ended ? (g.ended_at ? `The session was closed at ${fmtT(g.ended_at)}, and everyone was checked out then.` : 'The session has ended: everyone was checked out automatically at the end time.') : 'The switch starts and stops each player’s timer. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
 }
 
 function histText(h) {
@@ -183,23 +193,23 @@ function historyPanel(p, s) {
   if (s.ver) {
     const v = s.ver;
     ver = `<div style="padding:12px;border-top:1px solid var(--bd)">${section(`Session as of v${v.version} · ${fmt(v.at)}`, {extra: `<button class="ghost" data-act="hclose" data-g="${g.id}">Close</button>`,
-      body: `<div class="sec-body flush"><table class="stand"><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>+/−</th></tr>${v.standings.map((r, i) => `<tr><td>${i + 1}</td><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table>
+      body: `<div class="sec-body flush"><table class="stand"><tr><th>#</th><th class="name">Player</th><th>P</th><th>W</th><th>L</th><th>+/−</th></tr>${[...v.standings].sort((a, b) => !a.played - !b.played).map((r, i) => `<tr><td>${r.played ? i + 1 : '–'}</td><td class="name">${esc(r.name)}</td><td>${r.played}</td><td>${r.won}</td><td>${r.lost}</td><td>${r.diff > 0 ? '+' : ''}${r.diff}</td></tr>`).join('')}</table>
       <div>${v.matches.length ? [...v.matches].reverse().map(m => matchRow(m, false, false, g.id, false)).join('') : '<div class="pad mute">No matches yet.</div>'}</div></div>`})}</div>`;
   }
   const note = s.mfilter ? 'This match' : s.f ? `${s.f.k === 'p' ? 'Player' : 'Pair'}: ${esc(s.f.label)}` : '';
   const extra = s.mfilter ? `<button class="ghost" data-act="hall" data-g="${g.id}">Show whole session</button>` : '';
-  return section('History', {count: list ? list.length : '', extra,
+  return section('Change log', {count: list ? list.length : '', extra,
     body: `${note ? `<div class="af"><span>Filtered · <b>${note}</b></span></div>` : ''}<div class="sec-body flush">${rows}${ver}</div>`});
 }
 
-function card(p, where) {
+function card(p, detail = false) {
   const g = p.session, s = G(g.id), full = hasIds(p);
   const isSuper = !!me && me.role === 'super_admin';
   const isOwner = !!me && full && g.created_by === me.id;
   const isPart = !!me && full && p.players.some(x => x.user_id === me.id);
   const upcoming = !!g.is_upcoming;
   const open = g.is_live || (isSuper && !upcoming);
-  const canAdd = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'add_matches');
+  const canAdd = !addBlock(p);
   const canEditM = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'edit_matches');
   const canDelM = !!me && full && open && (isOwner || isSuper) && can(me, 'delete_matches');
   const canManage = !!me && full && (g.is_live || upcoming || isSuper) && (isOwner || isSuper);
@@ -207,28 +217,30 @@ function card(p, where) {
   const canScore = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'score_matches');
   const adminOf = isAdminOf(p);
   const canRename = !!me && full && (isSuper || (isOwner && g.status === 'open' && (g.is_live || upcoming)));
-  const exp = s.exp !== undefined ? s.exp : where === 'live';
   const canChange = canManage || canEditM || canDelM || canHist || adminOf;
-  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past session · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${left(g.ends_at)}</span>` :
+  const badge = g.backdated && g.is_live ? `<span class="badge warn">Past session · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${detail ? 'Live · ' : ''}${left(g.ends_at)}</span>` :
     upcoming ? `<span class="badge soon">Starts in ${startsIn(g.starts_at)}</span>` :
-    '';
+    detail ? '<span class="badge done">Ended</span>' : '';
   const head = sessionHeading(g);
   const counts = [`${p.players.length} players`, upcoming ? '' : `${p.matches.length} match${p.matches.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
-  let h = `<div class="card ${s.manage ? 'managing' : ''}" data-card="${g.id}"><div class="session-head" data-act="toggle" data-g="${g.id}" data-where="${where}"><div class="grow"><h3 class="ttl"><span class="ttl-t">${esc(head.name)}</span>${canRename ? `<button class="ibtn sm mg" type="button" title="Rename session" aria-label="Rename session" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : ''}</h3>${head.place || head.court || g.venue_location ? `<div class="place">${esc([head.place, head.court].filter(Boolean).join(' · '))}${g.venue_location ? (head.place || head.court ? ' ' : '') + mapLink(g.venue_location) : ''}</div>` : ''}<div class="mute when">${upcoming ? 'Starts ' : ''}${esc(head.when)}</div><div class="mute small counts">${counts}</div>${upcoming ? '' : cardResult(p)}</div>${badge}</div>`;
+  const rename = canRename ? `<button class="ibtn sm mg" type="button" title="Rename session" aria-label="Rename session" data-act="rn_open" data-g="${g.id}">${ICON_EDIT}</button>` : '';
+  const title = `<h3 class="ttl"><span class="ttl-t">${esc(head.name)}</span>${detail ? rename : ''}</h3>`;
+  const spot = [head.place, head.court].filter(Boolean).join(' · ');
+  const when = `<div class="mute when">${upcoming ? 'Starts ' : ''}${esc(!detail && head.today ? head.time : head.when)}</div>${detail ? '' : `<div class="mute small counts">${counts}</div>`}${upcoming ? '' : cardResult(p, detail)}`;
+  if (!detail) return `<div class="card sum" data-card="${g.id}"><div class="session-head" data-act="open" data-g="${g.id}" role="button" tabindex="0"><div class="grow">${title}${spot || g.venue_location ? `<div class="place">${esc(spot)}${g.venue_location ? (spot ? ' ' : '') + mapLink(g.venue_location) : ''}</div>` : ''}${when}</div>${badge}<span class="chev" aria-hidden="true">›</span></div>${g.is_live && !addBlock(p) ? `<button type="button" class="pri sm cardadd" data-act="cardadd" data-g="${g.id}">Add match</button>` : ''}</div>`;
+  const toggle = canChange && !upcoming || canManage ? `<button class="sec manage" data-act="manage" data-g="${g.id}" aria-pressed="${s.manage}" aria-label="${s.manage ? 'Done' : 'Manage'}" title="${s.manage ? 'Done' : 'Manage'}">${s.manage ? ICON_CHECK + 'Done' : ICON_MANAGE + 'Manage'}</button>` : '';
+  let h = `<div class="card detail ${s.manage ? 'managing' : ''}" data-card="${g.id}"><div class="shead"><button type="button" class="ibtn back" data-act="sback" aria-label="Back" title="Back">${ICON_BACK}</button><div class="grow">${title}<div class="ssub">${badge}${spot ? `<span>${esc(spot)}</span>` : ''}</div></div>${toggle}</div>
+    <div class="sinfo">${g.venue_location ? mapLink(g.venue_location) : ''}${when}</div>`;
   if (s.rn && canRename) h += section('Rename session', {body: `<div class="sec-body"><label class="lbl">Session title (optional)</label><input type="text" maxlength="60" data-in="rtitle" data-g="${g.id}" value="${esc(s.rtitle)}" autocomplete="off">
     <p class="err form-err" role="alert" style="margin:8px 0 0">${esc(s.rerr)}</p>
     ${footer(`<button class="sec" type="button" data-act="rn_cancel" data-g="${g.id}">Cancel</button>`, `<button class="pri" type="button" data-act="rn_save" data-g="${g.id}">Save</button>`)}</div>`});
-  if (exp) {
-    const add = canAdd && s.mode !== 'match' ? `<button class="pri" data-act="add" data-g="${g.id}">${!g.backdated && (g.status === 'closed' || Date.now() >= new Date(g.ends_at)) ? 'Add missed match' : 'Add match'}</button>` : '';
-    const toggle = canChange && !upcoming || canManage ? `<button class="sec manage" data-act="manage" data-g="${g.id}" aria-pressed="${s.manage}">${s.manage ? ICON_CHECK + 'Done' : ICON_MANAGE + 'Manage'}</button>` : '';
-    if (add || toggle) h += `<div class="actions bar ${add ? '' : 'slim'}">${add}${toggle}</div>`;
+  {
     const row = (act, icon, label, cls = '') => `<button type="button" class="mrow ${cls}" data-act="${act}" data-g="${g.id}">${icon}<span>${label}</span></button>`;
     const items = [], danger = [];
     if (canManage && g.status === 'open' && s.mode !== 'edit') items.push(row('edit', ICON_EDIT, 'Edit session'));
-    if (canHist) items.push(row('hist', ICON_HISTORY, s.mode === 'history' && !s.mfilter ? 'Hide history' : 'History'));
+    if (canHist) items.push(row('hist', ICON_HISTORY, s.mode === 'history' && !s.mfilter ? 'Hide change log' : 'Change log'));
     if (isSuper && (g.status === 'closed' || (!g.is_live && !upcoming))) items.push(row('reopen', ICON_REPEAT, armed === 'reopen:' + g.id ? 'Tap to confirm' : 'Reopen'));
     if (canManage && g.status === 'open') danger.push(row('close', ICON_CLOSE, armed === 'close:' + g.id ? 'Tap to confirm' : (upcoming ? 'Cancel session' : 'Close session'), 'danger'));
-    if (isSuper) danger.push(row('delsession', ICON_TRASH, armed === 'delsession:' + g.id ? 'Tap to confirm delete' : 'Delete session', 'danger'));
     const list = [items, danger].filter(x => x.length).map(x => `<div class="mlist">${x.join('')}</div>`).join('');
     h += `<div class="mg mpanel">${list}${adminsHtml(g)}</div>`;
     if (s.mode === 'match') h += matchForm(p, s);
@@ -239,30 +251,36 @@ function card(p, where) {
         <p class="hint">Matches can be added once the session starts (in ${startsIn(g.starts_at)}).</p></div>`});
     } else {
       const attendance = adminOf && att[g.id] ? attendanceSection(p, s, att[g.id], g.is_live || isSuper) : '';
-      const checkingIn = !sessionEnded(g) && !p.matches.length;
-      if (checkingIn) h += attendance;
+      const waiting = adminOf && att[g.id] && !sessionEnded(g) && !p.matches.length && att[g.id].players.some(x => !x.checked_in && !x.no_show);
+      if (waiting && !s.manage) h += `<button type="button" class="sec more" data-act="manage" data-g="${g.id}">Check in players</button>`;
+      if (attendance) h += `<div class="mg">${attendance}</div>`;
+      if (s.out) h += `<div class="undo snack" role="status"><span>${esc(s.out.name)} checked out</span><button type="button" class="sec sm" data-act="cundo" data-g="${g.id}">Undo</button></div>`;
       if (s.undo) h += `<div class="undo" role="status"><span>Match deleted</span><button type="button" class="sec sm" data-act="undo" data-g="${g.id}" data-m="${s.undo}">Undo</button></div>`;
       h += savedStrip(p, s);
-      h += standingsSection(p.standings, p);
-      h += matchesSection(p, s, canEditM, canDelM, canHist, canScore, canAdd);
-      if (!checkingIn) h += sessionEnded(g) ? `<div class="mg">${attendance}</div>` : attendance;
+      h += `<div class="nm">${standingsSection(p.standings, p)}</div>`;
+      h += matchesSection(p, s, canEditM, canDelM, canHist, canScore, canAdd && !sessionEnded(g));
     }
   }
+  if (detail && !!me && me.role === 'super_admin') h += `<div class="mg mlist delzone"><button type="button" class="mrow danger" data-act="delsession" data-g="${g.id}">${ICON_TRASH}<span>${armed === 'delsession:' + g.id ? 'Tap to confirm delete' : 'Delete session'}</span></button></div>`;
   h += `<p class="err">${s.mode === 'match' || s.mode === 'edit' ? '' : esc(s.err)}</p></div>`;
   return h;
 }
 
+function renderSession() {
+  const p = sessionById(openId);
+  return p ? card(p, true) : `<div class="card detail"><div class="shead"><button type="button" class="ibtn back" data-act="sback" aria-label="Back" title="Back">${ICON_BACK}</button></div><div class="empty"><b>Loading session…</b></div></div>`;
+}
 function renderLive() {
   const now = live.filter(p => p.session.is_live && !p.session.backdated);
   const soon = live.filter(p => p.session.is_upcoming).sort((a, b) => new Date(a.session.starts_at) - new Date(b.session.starts_at));
   if (!now.length && !soon.length) return '<div class="empty"><b>No live sessions right now</b>Sessions appear here while they run and for 30 minutes after they end.</div>';
-  return now.map(p => card(p, 'live')).join('') +
-    (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p, 'live')).join('')}` : '');
+  return now.map(p => card(p)).join('') +
+    (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p)).join('')}` : '');
 }
 function renderMine() {
   const done = mineList.filter(p => !(p.session.is_live && !p.session.backdated) && !p.session.is_upcoming);
   if (!done.length) return mineAt ? '<div class="empty"><b>No finished sessions yet</b>Sessions you played in show up here once they end.</div>' : '<div class="empty"><b>Loading your sessions…</b></div>';
-  return done.map(p => card(p, 'mine')).join('') + (mineMore ? '<button type="button" class="sec more" data-act="vmore">View more</button>' : '');
+  return done.map(p => card(p)).join('') + (mineMore ? '<button type="button" class="sec more" data-act="vmore">View more</button>' : '');
 }
 function renderNew() {
   const s = G('__new');
@@ -285,7 +303,7 @@ function renderNew() {
     <p class="hint">${hint}</p>`;
   const short = 2 - picked(s).length;
   const label = short > 0 ? `Add ${short === 2 ? '2 players' : '1 more player'} to start` : mode === 'later' ? 'Schedule session' : mode === 'past' ? 'Add past session' : 'Start session';
-  return `<div class="card"><h2>New session</h2>
+  return `<div class="page">
     ${section('Details', {body: `<div class="sec-body">${details}</div>`})}
     ${section('Players', {body: `<div class="sec-body">${recentHtml(s)}${pickerHtml('__new')}</div>`})}
     <p class="err">${esc(s.err)}</p>
@@ -314,7 +332,10 @@ function bindPasscode() {
       try {
         const r = await rpc('change_passcode', {p_current: pw.pcur, p_new: pw.pnew});
         if (!r.ok) pw.perr = r.error === 'invalid_credentials' ? 'Current passcode is incorrect.' : (ERRORS[r.error] || 'Could not change the passcode.');
-        else { Object.assign(pw, {pcur: '', pnew: '', pconf: '', pok: 'Passcode updated. Your other devices were signed out.'}); }
+        else {
+          Object.assign(pw, {pcur: '', pnew: '', pconf: '', pok: 'Passcode updated. Your other devices were signed out.'});
+          if (me.must_change_passcode) { me.must_change_passcode = false; pw.pok = ''; tab = 'live'; await refresh({changed: true}); }
+        }
       } catch (x) {
         pw.perr = x.message;
         if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; }
@@ -323,31 +344,52 @@ function bindPasscode() {
     render();
   };
 }
+// A temporary passcode must be replaced before anything else.
+function renderFirstLogin() {
+  return `<div class="page"><p>Welcome, ${esc(me.display_name)}. Your passcode is temporary. Choose your own to continue.</p>${section('New passcode', {body: passcodeForm()})}
+    <div class="form-actions"><button class="sec" type="button" data-act="logout">Log out</button></div></div>`;
+}
 function renderAccount() {
   if (me) {
     const canUsers = can(me, 'edit_users') || can(me, 'add_users');
     const usersIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-6 1.8-6 4v2h12v-2c0-2.2-2.7-4-6-4zm8-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-.6 0-1.200.1-1.700.2 1.100.9 1.700 2 1.700 3.300V19h5v-2c0-2-2.200-4-5-4z"/></svg>';
-    const admin = canUsers ? section('Administration', {body: `<div class="sec-body flush"><a class="menu-row" href="admin.html"><span class="mi">${usersIcon}</span><span class="mt"><b>Manage users</b><span class="mute small">${me.role === 'super_admin' ? 'Add, edit, deactivate and delete users' : 'Add and update players'}</span></span><span class="chev">›</span></a></div>`}) : '';
-    const places = can(me, 'manage_venues') ? section('Places', {body: `<div class="sec-body flush"><button type="button" class="menu-row" data-act="venues"><span class="mi">${ICON_PIN}</span><span class="mt"><b>Venues and courts</b><span class="mute small">Locations, courts and court types</span></span></button></div>`}) : '';
-    return `<div class="card"><h2>Account</h2>${section('Profile', {body: `<div class="sec-body"><h3>${esc(me.display_name)}</h3><p class="mute" style="margin:4px 0 0">@${esc(me.username)} · ${esc(me.role.replace('_', ' '))}</p></div>`})}${admin}${places}
-    ${section('Change passcode', {body: passcodeForm()})}
+    const row = (tag, attrs, icon, title, sub, end = '<span class="chev">›</span>') => `<${tag} class="menu-row" ${attrs}>${icon ? `<span class="mi">${icon}</span>` : ''}<span class="mt"><b>${title}</b>${sub ? `<span class="mute small">${sub}</span>` : ''}</span>${end}</${tag}>`;
+    const on = preselectOn();
+    return `<div class="page"><div class="group">
+      <div class="menu-row profile"><span class="mt"><b>${esc(me.display_name)}</b><span class="mute small">@${esc(me.username)} · ${esc(me.role.replace('_', ' '))}</span></span></div>
+      ${canUsers ? row('a', 'href="admin.html"', usersIcon, 'Manage users', me.role === 'super_admin' ? 'Add, edit, deactivate and delete users' : 'Add and update players') : ''}
+      ${can(me, 'manage_venues') ? row('button', 'type="button" data-act="venues"', ICON_PIN, 'Venues and courts', 'Locations, courts and court types') : ''}
+      ${row('button', `type="button" role="switch" aria-checked="${on}" data-act="prefpre"`, '', 'Pre-select last line-up', 'In a new match', `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`)}
+      ${row('button', `type="button" data-act="pwopen" aria-expanded="${!!G('__pw').open}"`, '', 'Change passcode', '')}
+      ${G('__pw').open ? passcodeForm() : ''}</div>
       <div class="form-actions"><button class="sec" type="button" data-act="logout">Log out</button></div></div>`;
   }
-  return `<div class="card"><h2>Log in</h2><form id="lf">
-    ${section('Credentials', {body: `<div class="sec-body stack">
-      <input type="text" id="lu" placeholder="Username" autocomplete="username" autocapitalize="none" value="${esc(loginUser)}" required>
-      <input type="password" id="lp" placeholder="Passcode" autocomplete="current-password" required></div>`})}
-    <p class="err">${esc(loginErr)}</p>
-    ${footer('', '<button class="pri" type="submit">Log in</button>')}</form>
-    <p class="mute small" style="margin:12px 0 0">Accounts are created by the admin. Watching live sessions doesn't need one.</p></div>`;
+  return `<div class="page loginbox"><div class="brand"><img src="assets/logo.svg" alt="" width="56" height="56"><h2>Badminton Tracker</h2><p>Scores, standings and stats for your badminton group.</p></div>
+    <form id="lf" class="stack">
+      <div><label class="lbl" for="lu">Username</label><input type="text" id="lu" autocomplete="username" autocapitalize="none" value="${esc(loginUser)}" required></div>
+      <div><label class="lbl" for="lp">Passcode</label>
+        <div class="peek"><input type="password" id="lp" inputmode="numeric" autocomplete="current-password" required><button type="button" class="ghost" id="peek" aria-controls="lp" aria-pressed="false">Show</button></div></div>
+      <p class="err" role="alert">${esc(loginErr)}</p>
+      <button class="pri" type="submit">Log in</button></form>
+    <p class="mute small forgot">Forgot your passcode? Ask your admin to reset it.</p>
+    <button type="button" class="sec" id="watch">Watch live</button></div>`;
 }
 
 function render() {
+  // an ended session belongs to My sessions
+  if (me && inSession()) { const p = sessionById(openId); if (p && !p.session.is_live && !p.session.is_upcoming) tab = 'mine'; }
   renderNav();
+  document.body.classList.toggle('logging-in', !me && tab === 'account');
+  document.body.classList.toggle('first-login', !!(me && me.must_change_passcode));
+  $('title').textContent = {live: 'Live', mine: 'My sessions', new: 'New session', stats: me ? 'Stats' : 'Live', venues: me ? 'Venues and courts' : 'Log in'}[tab] || (me ? 'Account' : 'Log in');
+  document.body.classList.toggle('in-session', inSession());
   setTimeout(() => document.body.classList.toggle('sheet-open', !!document.querySelector('.sheet')), 0);
-  $('view').innerHTML = tab === 'live' ? renderLive() : tab === 'mine' ? renderMine() : tab === 'new' ? renderNew() : tab === 'venues' && me ? renderVenues() : tab === 'stats' && me ? renderStats() : tab === 'stats' ? renderLive() : renderAccount();
+  // redrawing an open match form must not lose its place
+  const scrolled = (document.querySelector('.sheet') || {}).scrollTop;
+  $('view').innerHTML = me && me.must_change_passcode ? renderFirstLogin() : inSession() ? renderSession() : tab === 'live' ? renderLive() : tab === 'mine' ? renderMine() : tab === 'new' ? renderNew() : tab === 'venues' && me ? renderVenues() : tab === 'stats' && me ? renderStats() : tab === 'stats' ? renderLive() : renderAccount();
+  const sheet = document.querySelector('.sheet'); if (sheet && scrolled) sheet.scrollTop = scrolled;
   if (tab === 'account' && !me) bindLogin();
-  if (tab === 'account' && me) bindPasscode();
+  if (me && (tab === 'account' || me.must_change_passcode)) bindPasscode();
   if (focusR) {
     const el = document.querySelector(`[data-in="rtitle"][data-g="${focusR}"]`);
     if (el) { el.focus(); el.select(); }
@@ -375,12 +417,14 @@ $('status').addEventListener('click', async e => {
 function bindLogin() {
   const f = $('lf'); if (!f) return;
   $('lu').oninput = e => { loginUser = e.target.value; };
+  $('peek').onclick = () => { const show = $('lp').type === 'password'; $('lp').type = show ? 'text' : 'password'; $('peek').textContent = show ? 'Hide' : 'Show'; $('peek').setAttribute('aria-pressed', show); };
+  $('watch').onclick = async () => { tab = 'live'; loginErr = ''; render(); try { await refresh(); } catch (e) {} render(); };
   f.onsubmit = async e => {
     e.preventDefault();
     try {
       loginUser = $('lu').value.trim();
       me = await login(loginUser, $('lp').value);
-      loginErr = ''; loginUser = ''; tab = 'live';
+      loginErr = ''; loginUser = ''; leaveSession(); tab = 'live';
       await refresh({changed: true});
     } catch (err) { loginErr = err.message; }
     render();

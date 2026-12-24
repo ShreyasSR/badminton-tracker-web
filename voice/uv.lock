@@ -136,7 +136,7 @@ wheels = [
 ]
 
 [[package]]
-name = "badminton-tts"
+name = "badminton-voice"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

@@ -1,5 +1,13 @@
 $('nav').addEventListener('click', async e => {
+  const plus = e.target.closest('[data-add]');
+  if (plus) {
+    const p = sessionById(plus.dataset.add); if (!p) return;
+    const why = addBlock(p);
+    if (why) toast(why); else { openMatchForm(p, G(p.session.id)); render(); }
+    return;
+  }
   const b = e.target.closest('[data-tab]'); if (!b) return;
+  leaveSession();
   const again = tab === b.dataset.tab;   // tapping the open tab reloads it
   tab = b.dataset.tab; armed = '';
   render();
@@ -37,6 +45,7 @@ $('view').addEventListener('input', e => {
   if (k === 'fq') { const box = document.querySelector(`[data-fres="${t.dataset.g}"]`); if (box) box.innerHTML = filterListHtml(t.dataset.g); }
 });
 $('view').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset && e.target.dataset.act === 'open') { e.preventDefault(); openSession(e.target.dataset.g); return; }
   if (e.target.dataset && e.target.dataset.in === 'rtitle') {
     if (e.key === 'Enter') { e.preventDefault(); saveRename(e.target.dataset.g); return; }
     if (e.key === 'Escape') { const s = G(e.target.dataset.g); s.rn = false; s.rerr = ''; render(); return; }
@@ -48,14 +57,7 @@ $('view').addEventListener('keydown', e => {
   }
 });
 $('view').addEventListener('change', e => {
-  if (e.target.dataset && e.target.dataset.pre) {
-    const id = e.target.dataset.pre, s = G(id), p = sessionById(id);
-    const mine = e.target.dataset.kind === 'mine';
-    (mine ? setMine : setPreselect)(e.target.checked);
-    const sel = p && e.target.checked ? startSelection(p, false) : {};
-    if (Object.keys(sel).length) { s.sel = sel; s.win = null; s.err = ''; }
-    render(); return;
-  }
+  if (e.target.dataset && e.target.dataset.pref === 'preselect') { setPreselect(e.target.checked); return; }
   if (e.target.dataset && e.target.dataset.chk === 'open') {
     const sb = G(e.target.dataset.g);
     if (sb.attEdit) { const b = sb.attEdit.batches[+e.target.dataset.bi]; b.open = e.target.checked; if (b.open) b.end = ''; render(); }
@@ -116,7 +118,7 @@ $('view').addEventListener('click', async e => {
     try { await loadMore(); s.err = ''; } catch (x) { setStatus(x.message); }
     busy = false; render(); return;
   }
-  if (act === 'sfmt') { statsFmt = b.dataset.f; render(); return; }
+  if (act === 'sfmt') { statsFmt = b.dataset.f; if (statsFmt !== '2v1' && statsFmt !== '1v2') statsFmtMore = false; render(); return; }
   if (act === 'smore') { statsMore[b.dataset.t] = !statsMore[b.dataset.t]; render(); return; }
   if (act === 'ssort') {
     const sort = statsSort[b.dataset.t], col = b.dataset.c;
@@ -124,15 +126,15 @@ $('view').addEventListener('click', async e => {
     render(); return;
   }
   if (act === 'logout') { voiceReset(); delete ui['__pw']; att = {}; sigAtt = ''; await logout(); me = null; tab = 'live'; mineList = []; sigMine = ''; try { await refresh(); } catch (x) {} render(); return; }
-  if (act === 'toggle') {
-    const cur = s.exp !== undefined ? s.exp : b.dataset.where === 'live'; s.exp = !cur; render();
-    if (s.exp && p && isAdminOf(p) && !att[id]) { await loadAtt(id); render(); }
-    return;
-  }
+  if (act === 'open') { await openSession(id); return; }
+  if (act === 'cardadd') { const opened = openSession(id); openMatchForm(p, s); render(); await opened; return; }
+  if (act === 'prefpre') { setPreselect(!preselectOn()); render(); return; }
+  if (act === 'pwopen') { const pw = G('__pw'); pw.open = !pw.open; pw.perr = pw.pok = ''; render(); return; }
+  if (act === 'sfmore') { statsFmtMore = !statsFmtMore; if (!statsFmtMore && (statsFmt === '2v1' || statsFmt === '1v2')) statsFmt = 'all'; render(); return; }
+  if (act === 'sback') { backToList(); return; }
   if (act === 'cancel') { if (vs && vs.gid === id) voiceReset(); s.mode = null; s.err = ''; s.vnote = null; s.vuse = ''; render(); return; }
   if (act === 'mvoice') { if (vs && vs.gid === id && vs.phase === 'rec') await finishVoice(id); else if (!vs) await startVoice(id); return; }
 
-  if (act === 'add') { openMatchForm(p, s); render(); return; }
   if (act === 'mnext') { openMatchForm(p, s, {next: true}); render(); return; }
   if (act === 'savedx') { s.saved = null; render(); return; }
   if (act === 'mresult') {
@@ -141,15 +143,27 @@ $('view').addEventListener('click', async e => {
     s.editMatch = m; render(); return;
   }
   if (act === 'mpair') { const [x, y] = pairings(pickablePlayers(p, s))[+b.dataset.n]; teamsChanged(s); Object.assign(s, {sel: selOf(x, y), chips: false}); render(); return; }
+  if (act === 'slot') { s.slot = u; render(); return; }
+  if (act === 'slotx') { s.slot = null; render(); return; }
+  if (act === 'swapin') { s.sel[u] = s.sel[s.slot]; delete s.sel[s.slot]; s.slot = null; teamsChanged(s); render(); return; }
+  if (act === 'mswitch') { [s.sel[s.slot], s.sel[u]] = [s.sel[u], s.sel[s.slot]]; s.slot = null; teamsChanged(s); render(); return; }
+  if (act === 'mswap') {
+    const four = pickablePlayers(p, s).filter(x => s.sel[x.user_id]), list = pairings(four);
+    const now = lineKey(four.filter(x => s.sel[x.user_id] === 'A'), four.filter(x => s.sel[x.user_id] === 'B'));
+    const [a, b] = list[(list.findIndex(([x, y]) => lineKey(x, y) === now) + 1) % 3];
+    teamsChanged(s); s.sel = selOf(a, b); render(); return;
+  }
   if (act === 'mchips') { s.chips = !s.chips; render(); return; }
-  if (act === 'mrem') { delete s.sel[u]; teamsChanged(s); render(); return; }
+  if (act === 'mrem') { s.slot = null; delete s.sel[u]; teamsChanged(s); render(); return; }
   if (act === 'mwin') {
     s.win = b.dataset.side; s.err = '';
     const loser = s.win === 'a' ? s.sb : s.sa, t = targetOf(id);
     const l = loser !== '' && +loser < winnerScore(+loser, t) ? +loser : null;
     [s.sa, s.sb] = l === null ? (s.win === 'a' ? [String(t), ''] : ['', String(t)])
       : (s.win === 'a' ? [String(winnerScore(l, t)), String(l)] : [String(l), String(winnerScore(l, t))]);
-    render(); return;
+    render();
+    const pick = document.querySelector(`[data-card="${id}"] .lpick`); if (pick && pick.scrollIntoView) pick.scrollIntoView({block: 'end', behavior: 'smooth'});
+    return;
   }
   if (act === 'mloser') {
     const l = +b.dataset.n, w = winnerScore(l, targetOf(id));
@@ -166,15 +180,14 @@ $('view').addEventListener('click', async e => {
   if (act === 'mmore') { s.more = !s.more; render(); return; }
   if (act === 'mstatus') { s.mstatus = b.dataset.s; s.auto = false; render(); return; }
   if (act === 'mclear') { teamsChanged(s); Object.assign(s, {sel: {}, keep: [], vnote: null, vuse: ''}); render(); return; }
-  if (act === 'mrepeat' || act === 'mlast') {
-    const src = act === 'mrepeat' ? p.matches.find(x => x.id === m) : p.matches[p.matches.length - 1];
+  if (act === 'mrepeat') {
+    const src = p.matches.find(x => x.id === m);
     if (!src) return;
     const sel = {};
     src.team_a.forEach(x => { if (x.user_id) sel[x.user_id] = 'A'; }); src.team_b.forEach(x => { if (x.user_id) sel[x.user_id] = 'B'; });
-    if (act === 'mrepeat') Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null, vuse: '', win: null, saved: null, chips: false, kind: kindOf(sel)});
-    else { teamsChanged(s); Object.assign(s, {sel, keep: [...new Set([...(s.keep || []), ...Object.keys(sel)])], vnote: null, vuse: '', chips: false, kind: kindOf(sel)}); }
+    Object.assign(s, {mode: 'match', editMatch: null, sel, sa: '', sb: '', err: '', mstatus: 'completed', auto: false, keep: Object.keys(sel), vnote: null, vuse: '', win: null, saved: null, chips: false, slot: null, kind: kindOf(sel)});
     render();
-    if (act === 'mrepeat') { const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+    const f = document.querySelector(`[data-card="${id}"] [data-mseg]`); if (f && f.scrollIntoView) f.scrollIntoView({block: 'center', behavior: 'smooth'});
     return;
   }
   if (act === 'editm') {
@@ -183,6 +196,7 @@ $('view').addEventListener('click', async e => {
     Object.assign(s, {win: null, saved: null, chips: false, kind: kindOf(sel), mode: 'match', editMatch: m, sel, sa: String(mm.score_a), sb: String(mm.score_b), err: '', mstatus: mm.status || 'completed', auto: false, keep: Object.keys(sel)}); render(); return;
   }
   if (act === 'pick') {
+    s.slot = null;
     const c = s.sel[u], other = c === 'A' ? 'B' : 'A', max = places(kindFor(s, pickablePlayers(p, s).length), s.sel);
     if (!c) { if (sideCount(s.sel, 'A') < max.A) s.sel[u] = 'A'; else if (sideCount(s.sel, 'B') < max.B) s.sel[u] = 'B'; else return; }
     else if (sideCount(s.sel, other) < max[other]) s.sel[u] = other;
@@ -314,7 +328,11 @@ $('view').addEventListener('click', async e => {
   }
   if (act === 'close') { if (!confirm2()) return; await run(id, () => rpc('close_session', {p_session_id: id, p_expected_version: ver(id)})); return; }
   if (act === 'reopen') { if (!confirm2()) return; await run(id, () => rpc('reopen_session', {p_session_id: id, p_expected_version: ver(id)})); return; }
-  if (act === 'delsession') { if (!confirm2()) return; await run(id, () => rpc('delete_session', {p_session_id: id})); return; }
+  if (act === 'delsession') { if (!confirm2()) return; await run(id, async () => {
+    await rpc('delete_session', {p_session_id: id});
+    live = live.filter(x => x.session.id !== id); mineList = mineList.filter(x => x.session.id !== id); sigLive = sigMine = '';
+    leaveSession();
+  }); return; }
 
   if (act === 'attopen') { s.attOpen = !s.attOpen; render(); return; }
   if (act === 'nsh' || act === 'nsu') {
@@ -322,7 +340,19 @@ $('view').addEventListener('click', async e => {
     catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
     render(); return;
   }
+  if (act === 'cundo') {
+    const o = s.out; s.out = null;
+    try { att[id] = await rpc('save_presence', {p_session_id: id, p_user_id: o.uid, p_batches: o.batches}); s.err = ''; await refresh({changed: true, att: false}); }
+    catch (x) { s.err = x.message; }
+    render(); return;
+  }
   if (act === 'cin' || act === 'cout' || act === 'ciall') {
+    const was = act === 'cout' && att[id].players.find(x => x.user_id === u);
+    s.out = null;
+    if (was) {
+      const o = s.out = {uid: u, name: was.name, batches: was.batches.map(x => ({start: x.start, end: x.end}))};
+      setTimeout(() => { if (s.out === o) { s.out = null; const el = document.querySelector(`[data-card="${id}"] .snack`); if (el) el.remove(); } }, UNDO_MS);
+    }
     const ids = act === 'ciall' ? att[id].players.filter(x => !x.checked_in && x.user_id).map(x => x.user_id) : [u];
     try { att[id] = await rpc(act === 'cout' ? 'check_out' : 'check_in', {p_session_id: id, p_user_ids: ids}); s.err = ''; await refresh({changed: true, att: false}); }
     catch (x) { s.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; loginErr = x.message; } }
@@ -398,8 +428,9 @@ $('view').addEventListener('click', async e => {
       const made = await rpc('create_session', args);
       const wasPast = !!made.session.backdated;
       Object.assign(n, {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
-      if (wasPast) { G(made.session.id).exp = true; tab = 'mine'; } else tab = 'live';
+      tab = wasPast ? 'mine' : 'live';
       await refresh({changed: true});
+      openId = null; await openSession(made.session.id);
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
     busy = false; render(); return;
   }
@@ -421,10 +452,14 @@ async function poll() {
 }
 
 (async () => {
+  history.scrollRestoration = 'manual';
   me = await whoami();
+  const linked = location.hash.match(/^#s=([0-9a-f-]{36})$/i);
+  if (linked) { openId = linked[1]; tab = history.state && history.state.tab === 'mine' && me ? 'mine' : 'live'; }
   render();
   try { await refresh(); } catch (e) { setStatus('Could not reach the server.'); }
   render();
+  if (typeof booted === 'function') booted();
   setInterval(poll, REFRESH_MS);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 })();

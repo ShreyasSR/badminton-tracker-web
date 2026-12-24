@@ -82,6 +82,7 @@ async function whoami() {
 const can = (user, permission, scope) => !!user && user.permissions.some(p => p.permission === permission && (!scope || p.scope === scope));
 
 const PASSCODE_HINT = "Use a unique 6-digit passcode. Don't use anything personal or sensitive, such as your date of birth, card PIN or UPI PIN.";
+const PASSCODE_HINT_FOR_OTHERS = "Use a unique 6-digit passcode. Don't use anything personal to them, such as a date of birth or PIN. They choose their own at first login.";
 const isSixDigits = p => /^[0-9]{6}$/.test(p || '');
 
 // ---------- Voice entry (see specs FR-056 to FR-065) ----------

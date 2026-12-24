@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,7 +28,7 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
 // like a user: pick the 1v1 / 1v2 option that matches the chosen players before saving
 const matchKind = (w, el) => {
@@ -40,15 +41,20 @@ const matchKind = (w, el) => {
   const id = el.dataset.g; b.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
   return w.document.querySelector(`[data-card="${id}"] [data-act=savematch]`);
 };
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el = matchKind(w, el); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); if (el.dataset && el.dataset.act === 'add') { const c = w.document.querySelector('.sheet [data-act=mclear]'); if (c) c.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); } };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') ? b.querySelector('.nm').textContent : b.textContent).trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -115,10 +121,10 @@ const refreshNow = async (w, cond, label) => { await sleep(300); await w.eval('r
   setv(w, ei(), li(new Date(Date.now() + 90 * 60000)));
   click(w, btn(w, 'Start session')); await until(w, () => C(w, 'Badminton E1') && C(w, 'Badminton E1').querySelector('.section'), 'session created');
   const E1 = 'Badminton E1';
-  const head1 = txt(w, C(w, E1).querySelector('.session-head'));
+  const head1 = txt(w, C(w, E1).querySelector('.sinfo'));
   assert(/–/.test(head1) && /\d{1,2}:\d{2}/.test(head1), 'header shows start – end time: ' + head1);
   assert(/(1h 2\d|1h 3\d|1h 29|1h 30|1h 1\d)m left|(8\d|9\d)m left/.test(C(w, E1).querySelector('.badge').textContent) || /left/.test(C(w, E1).querySelector('.badge').textContent), 'badge counts down to the end');
-  ok('session created with a 90-minute end; header "' + C(w, E1).querySelector('.session-head .mute').textContent + '", badge "' + C(w, E1).querySelector('.badge').textContent.trim() + '"');
+  ok('session created with a 90-minute end; header "' + C(w, E1).querySelector('.sinfo .mute').textContent + '", badge "' + C(w, E1).querySelector('.badge').textContent.trim() + '"');
 
   // ---- Edit session: change the end time, versioned ----
   click(w, btn(w, 'Edit session', C(w, E1))); await until(w, () => C(w, E1).querySelector('[data-in=end]'), 'edit end');
@@ -126,10 +132,10 @@ const refreshNow = async (w, cond, label) => { await sleep(300); await w.eval('r
   assert(Math.abs(diffMin(ee().value) - 90) <= 1, 'prefilled with the current end');
   setv(w, ee(), li(new Date(Date.now() + 150 * 60000)));
   click(w, btn(w, 'Save', C(w, E1))); await until(w, () => !C(w, E1).querySelector('[data-in=end]') && /\b2h \d+m left\b/.test(C(w, E1).querySelector('.badge').textContent), 'end changed');
-  click(w, btn(w, 'History', C(w, E1))); await until(w, () => /Changed end time/.test(txt(w, C(w, E1))), 'history');
+  click(w, btn(w, 'Change log', C(w, E1))); await until(w, () => /Changed end time/.test(txt(w, C(w, E1))), 'history');
   assert(C(w, E1).querySelector('.h .diff del') && C(w, E1).querySelector('.h .diff ins'), 'before -> after shown');
   ok('Edit session changed the end time to +2h30; History shows "Changed end time" with before → after');
-  click(w, btn(w, 'Hide history', C(w, E1)));
+  click(w, btn(w, 'Hide change log', C(w, E1)));
 
   // ---- check in, add a match, then let the session end (SQL moves the clock) ----
   await until(w, () => btn(w, 'Check in all', C(w, E1)), 'attendance');
@@ -166,12 +172,13 @@ const refreshNow = async (w, cond, label) => { await sleep(300); await w.eval('r
 
   // ---- window closed ----
   sql("update public.sessions set ends_at = now() - interval '40 minutes', expires_at = now() - interval '10 minutes' where title = 'Badminton E1'");
-  await refreshNow(w, () => !C(w, E1), 'session leaves live');
+  click(w, w.document.querySelector('[data-tab=live]'));
+  await refreshNow(w, () => ![...w.document.querySelectorAll('#view [data-card] h3')].some(h => h.textContent.startsWith('Badminton E1')), 'session leaves live');
   click(w, w.document.querySelector('[data-tab=mine]')); await until(w, () => C(w, E1), 'in my sessions');
-  click(w, C(w, E1).querySelector('.session-head')); await until(w, () => C(w, E1).querySelector('table'), 'expanded');
+  await until(w, () => C(w, E1).querySelector('table'), 'expanded');
   assert(!C(w, E1).querySelector('[data-act=add]'), 'no Add match once the window has closed');
-  assert(!C(w, E1).querySelector('.badge'), 'no badge on an ended session');
-  ok('30 minutes after the end the session leaves Live, shows no badge under My sessions, and has no Add match button');
+  assert(C(w, E1).querySelector('.badge').textContent === 'Ended', 'says Ended');
+  ok('30 minutes after the end the session leaves Live, says Ended under My sessions, and has no Add match button');
 
   // ---- scheduled session: end follows the start unless edited ----
   const wr = await load(); await until(wr, () => txt(wr).length > 0, 'wr'); await login(wr, 'zz_ui_root');
@@ -187,4 +194,4 @@ const refreshNow = async (w, cond, label) => { await sleep(300); await w.eval('r
   assert(Math.abs((new Date(endIn().value) - d2) / 60000 - 60) <= 1, 'a manually chosen end is kept when the start changes');
   ok('scheduled session: the default end follows the start (+2h); once you set an end yourself it stays put');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });

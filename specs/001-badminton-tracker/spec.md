@@ -251,6 +251,45 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-108**: If the login has ended (expired, reset or removed), any screen goes to Log in with a message; it is never reported as being offline.
 - **FR-109**: With three or more listed players the match form has a 2v2 / 1v1 / 1v2 switch (2v2 by default; with exactly three, 1v1 and 1v2 with 1v2 default). Each side takes only the places of that kind; in 1v2 Team A is the single player. Tapping a name moves it across, trading places if that side is full. Line-up cards show only for 2v2. Saving needs teams that match the switch (2v2: two a side; 1v1: one a side; 1v2: one and two, either way round, so switching to 1v2 keeps a 2 and 1 selection as it is). Scores filled by "Mark winner" are cleared when the teams change; typed scores stay. Repeating or editing a match opens in its kind (a 2v1 counts as 1v2 with the pair on A).
 - **FR-110**: A card's actions are one row (Add match, with Manage / Done beside it). Managing adds a full-width list below: Edit session and History (and Reopen), then Close and Delete set apart in red.
+- **FR-111**: Live and My sessions show summary cards only (venue, court, date and time, time left, counts, winner, own result). Tapping a card opens that session on its own screen.
+- **FR-112**: The session screen holds Add match, standings, matches, attendance and history. A slim header stays on top with Back, venue and court, time left and Manage (icon only on screens up to 360px); the app title does not show there. The Back button closes an open match form first.
+- **FR-113**: The phone's Back button returns from a session to the list at the same scroll position. Reloading keeps the session open; a session that is gone or not visible returns to the list with a message.
+- **FR-114**: On the session screen the bottom bar's "+" reads "Add match" and opens the match form. Where a match cannot be added (upcoming, closed, no permission) it is dimmed and tapping it says why. On every other screen it stays "New session". The separate Add match button is removed from the session screen.
+- **FR-115**: A card says "Leading" until the session has ended; the trophy shows only afterwards. Live cards have their own "Add match" button for those who may add one.
+- **FR-116**: Card avatars show up to six players, otherwise five and "+N". Each player in a card has a distinct colour, and initials that differ.
+- **FR-117**: The session screen shows the date and the viewer's own result above the standings (no leader line, counts or avatars).
+- **FR-118**: Match rows are compact: time only, no divider bars, and the repeat action reads "Rematch".
+- **FR-119**: Attendance rows are compact with one in/out switch; only exceptions (Left, No-show) carry a tag.
+- **FR-120**: Stats filters are All, Singles, Doubles and More (2v1, 1v2). The last-results strip runs oldest to newest with both ends labelled. A trend shows the win rate of the last 10 sessions. Player names are brighter than their numbers.
+- **FR-121**: Best partner and Toughest opponent count only players met in 3 or more matches, and the screen says so. Toughest opponent shows only if the viewer has won half or fewer of those matches. Wording: "You've won X of Y".
+- **FR-122**: On Account, "Change passcode" is a row that opens the form; menu rows carry a chevron.
+- **FR-123**: Green is used only for actions, selections and live status. "You", wins and presence are shown in neutral styles.
+- **FR-124**: Stats, Account, New session, Venues and the session screen have no outer panel; only single boxes sit on the page.
+- **FR-125**: Each main screen is headed by its own name (Live, My sessions, New session, Stats, Account or Log in, Venues and courts) beside a shuttlecock logo, which is also the browser icon.
+- **FR-126**: Scores and headings use Barlow Condensed, served with the site (SIL Open Font Licence).
+- **FR-127**: The match form's Save button stays at the bottom of the screen. Until it can save it is grey and legible and says what is missing ("Pick the players", "Enter the score"), then "Save 21–17". Empty scores show a dash.
+- **FR-128**: Tapping a selected name opens a picker to move, swap or remove that player. "Swap partners" cycles the three pairings of four selected players. One "Clear" button; "Say the score" sits with the scores. No admin gear in the form; only the team box is coloured.
+- **FR-129**: Pre-selecting the last line-up is on by default and set on Account.
+- **FR-130**: The time-left badge is an outline. Card avatars put the viewer first and always show two capital letters. The leader line reads "Leading: A, B · 1–0".
+- **FR-131**: Attendance is part of Manage, with a "Check in players" shortcut before the first match. Checking a player out can be undone for 8 seconds, keeping the original times.
+- **FR-132**: The session screen says "Live" or "Ended"; an ended session names its winner or winners.
+- **FR-133**: 2v1 and 1v2 filters are revealed only on tapping More. The trend appears from five sessions. "points" reads "point difference".
+- **FR-134**: User admin lists people first (search, "Add user", one compact row each; role tag only for admins). Tapping a person opens their page; the phone's Back returns. The page scrolls as a whole, with a back arrow and no second Log out.
+- **FR-135**: Deactivate is the main way to remove access. Delete is at the bottom of the person's page and explains what happens to their history before confirming.
+- **FR-136**: Adding a user asks for the display name first and suggests the username. A temporary passcode is generated, with "Copy invite". The player must choose their own at first login (also after a reset by someone else).
+- **FR-137**: A session closed early shows its real end time, and attendance says it was closed then.
+- **FR-138**: An ended session highlights My sessions, offers "Add missed match" and no Rematch; "Checked out" tags are not shown.
+- **FR-139**: In Manage: standings hidden, "Change log" (was History), "Delete session" at the very bottom, a small "Admin" label instead of the gear.
+- **FR-140**: Avatars show two initials, switching to the start of the last name ("Th", "Tw") when they clash.
+- **FR-141**: When the current winning streak is the best, Stats shows one line: "2-win streak, your best yet".
+- **FR-142**: Account is one grouped list; the pre-select preference is a switch.
+- **FR-143**: Both pages show a loading screen until every script and stylesheet has arrived and the first screen is drawn. If one fails or loading takes over 15 seconds, it says so and offers Retry.
+- **FR-144**: In standings, players with no matches are listed last with "–" instead of a rank.
+- **FR-145**: The loser's score grid has five columns, with "Deuce…" on its own full-width row. "Swap partners" sits beside Players. Before anyone is picked the team boxes are hidden, the link reads "Choose manually" and the disabled button "Choose a line-up".
+- **FR-146**: In the match form the player list closes once both teams are full; a name in a team box offers the others. The list is headed "Pick N for Team A", then Team B. "Say the result" sits at the top; "Score" appears only once someone is picked. Marking a winner brings the loser's score into view with Save.
+- **FR-147**: The log-in screen shows the logo, "Badminton Tracker" and a one-line description, labelled fields, a show/hide control, "Forgot your passcode? Ask your admin to reset it." and a "Watch live" button. The passcode opens a number keypad.
+- **FR-148**: The player picker is titled "Replace X with" and lists names with their "due" tags. For each player on the other team it offers "Switch with Y"; "Move to Team" appears only when that team has room. "Remove from match" is neutral.
+- **FR-149**: A session card in a list shows its date only when the session does not start today (in the viewer's time zone).
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -353,6 +392,14 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-24: Clearer player picker; no date on today's cards (FR-148, FR-149).
+- 2026-12-24: Shorter match form and a new log-in screen (FR-146, FR-147).
+- 2026-12-24: Unplayed players last in standings; match form grid, swap button and empty state (FR-144, FR-145).
+- 2026-12-24: User admin rebuilt, temporary passcodes, real end time, ended-session and account refinements (FR-134–FR-142); supersedes single-rule initials.
+- 2026-12-24: Match form, card, session screen and stats refinements (FR-127–FR-133); supersedes the last-match checkbox and repeat-last button.
+- 2026-12-24: Visual polish: less green, no outer panels, page names, logo and score typeface (FR-123–FR-126).
+- 2026-12-24: Usability round on cards, session screen, attendance, stats and account (FR-115–FR-122); adds a per-session trend to `my_stats`.
+- 2026-12-24: Built, not yet released: own screen per session with a slim fixed header, and "+" adds a match there (FR-111–FR-114). Comes before live scoring.
 - 2026-12-24: 2v2 / 1v1 / 1v2 switch in the match form (FR-109).
 - 2026-12-23: Venue search to prevent duplicates (FR-107).
 - 2026-12-23: Courts, court types, venue location and a venue manager; 2v1 and 1v2 separated (FR-103 to FR-106).

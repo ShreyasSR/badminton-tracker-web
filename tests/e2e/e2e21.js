@@ -1,3 +1,4 @@
+const enter = require('./enter');
 const {JSDOM} = require('jsdom');
 const fs = require('fs');
 const ROOT = require('path').join(__dirname, '../../');
@@ -27,17 +28,22 @@ async function until(w, fn, label, ms = 15000) {
   throw new Error('timeout: ' + label);
 }
 const all = w => w.document.getElementById('view');
-const card = (w, prefix) => [...all(w).querySelectorAll('[data-card]')].find(d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
+const card = (w, prefix) => enter(w, d => d.querySelector('h3') && d.querySelector('h3').textContent.startsWith(prefix));
 const txt = (w, el) => (el || all(w)).textContent.replace(/\s+/g, ' ');
-const click = (w, el) => { if (!el) throw new Error('click on missing element'); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
-const btn = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || (b.getAttribute('aria-label') || '').split(' ')[0] === text && !b.textContent.trim());
-const btnStarts = (w, text, root) => [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+const click = (w, el) => { if (!el) throw new Error('click on missing element'); if (el.dataset && el.dataset.act === 'slot') { el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); el = (w.document.querySelector('.slotbox [data-act=pick]') || w.document.querySelector('.slotbox [data-act=mswitch]')); } el.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); };
+const btn = (w, text, root) => ([...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim() === text || ((b.getAttribute('aria-label') || '').split(' ')[0] === text || (b.getAttribute('aria-label') || '').startsWith(text + ' ')) && !b.textContent.trim())) || (/^Add (missed )?match$/.test(text) && root && root.dataset && w.document.querySelector(`#nav [data-add="${root.dataset.card}"]:not(.off)`)) || undefined;
+const btnStarts = (w, text, root) => {
+  // inside a session the "+" adds a match: go back to the list first to start a new one
+  if (text === 'New session' && w.document.querySelector('.card.detail')) w.document.querySelector('#nav button.on').dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+  return [...(root || w.document).querySelectorAll('button')].find(b => b.textContent.trim().startsWith(text));
+};
 const chip = (w, root, name) => [...root.querySelectorAll('button.chip')].find(b => (b.querySelector('.nm') ? b.querySelector('.nm').textContent : b.textContent).trim() === name);
 const put = (w, root, name, side) => { const id = root.dataset.card; const cur = () => chip(w, id ? w.document.querySelector(`[data-card="${id}"]`) : root, name); for (let i = 0; i < 3 && !cur().classList.contains(side); i++) click(w, cur()); if (!cur().classList.contains(side)) throw new Error('could not put ' + name + ' on ' + side); };
 const setv = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {bubbles: true})); };
 const ok = m => console.log('ok  -', m);
 const assert = (c, m) => { if (!c) throw new Error('ASSERT: ' + m); };
 async function login(w, user) {
+  w.localStorage.setItem('bt-preselect', '0');
   click(w, w.document.querySelector('[data-tab=account]'));
   setv(w, w.document.getElementById('lu'), user); setv(w, w.document.getElementById('lp'), 'uitest-pass');
   w.document.getElementById('lf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true}));
@@ -86,7 +92,7 @@ const refreshNow = async (w, cond, label) => { await sleep(300); click(w, btn(w,
 
 
 const titleOf = c => c.querySelector('h3 .ttl-t').textContent;
-const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
+const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySelector('h3 .ttl-t').textContent === t);
 (async () => {
   const w = await load(); await until(w, () => txt(w).length > 0, 'render'); await login(w, 'zz_ui_admin');
   click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=q]'), 'form'); await sleep(900);
@@ -98,7 +104,7 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   await until(w, () => btn(w, 'Check in all', c()), 'att'); click(w, btn(w, 'Check in all', c())); await until(w, () => !btn(w, 'Check in all', c()), 'in');
 
   const pick = v => click(w, q(`[data-act=mkind][data-v="${v}"]`));
-  click(w, q('[data-act=add]'));
+  click(w, w.document.querySelector('#nav [data-add]'));
   assert([...qa('.seg.kind button')].map(b => b.textContent).join() === '2v2,1v1,1v2' && kind() === '2v2' && qa('.pairc').length === 3 && !q('.pairs').hidden, '2v2 by default');
   pick('1v1'); assert(kind() === '1v1' && (!q('.pairs') || q('.pairs').hidden) && qa('.pgrid .chip').length === 4, '1v1: all four offered');
   ok('switch reads 2v2 / 1v1 / 1v2 with 2v2 default; 1v1 shows the player list');
@@ -121,7 +127,7 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   pick('1v1'); assert(teams() === '|', 'a side with two is cleared for 1v1');
   ok('a saved 1v2 repeats as 1v2; switching to 1v1 clears a side of two');
   // shape must match the switch; scores from "Mark winner" go when the teams change
-  click(w, q('.sheet [data-act=cancel]')); click(w, q('[data-act=add]')); pick('2v2'); click(w, q('[data-act=mchips]'));
+  click(w, q('.sheet [data-act=cancel]')); click(w, w.document.querySelector('#nav [data-add]')); pick('2v2'); click(w, q('[data-act=mchips]'));
   for (const n of ['ZZ One', 'ZZ Two', 'ZZ Three']) click(w, chip(w, c(), n));
   const save = () => q('[data-act=savematch]');
   click(w, q('[data-act=mwin][data-side=a]')); click(w, q('[data-act=mloser][data-n="11"]'));
@@ -131,10 +137,10 @@ const cardBy = (w, t) => [...all(w).querySelectorAll('[data-card]')].find(c => c
   pick('1v2');
   assert(teams() === 'ZZ One&ZZ Two|ZZ Three' && q('[data-in=sa]').value === '21' && q('[data-in=sb]').value === '11' && save().textContent === 'Save 21–11' && !save().classList.contains('off'), 'kept as is: ' + teams() + ' ' + save().textContent);
   ok('switching to 1v2 keeps two on the left and one on the right, ready to save');
-  click(w, q('.tscore.A .trem')); assert(q('[data-in=sa]').value === '' && q('[data-in=sb]').value === '', 'scores cleared with the teams');
+  require('./enter').drop(w, q('.tscore.A .tpill button')); assert(q('[data-in=sa]').value === '' && q('[data-in=sb]').value === '', 'scores cleared with the teams');
   ok('scores filled by Mark winner are cleared when the teams change');
-  setv(w, q('[data-in=sa]'), '7'); setv(w, q('[data-in=sb]'), '5'); click(w, q('.tscore.B .trem'));
+  setv(w, q('[data-in=sa]'), '7'); setv(w, q('[data-in=sb]'), '5'); require('./enter').drop(w, q('.tscore.B .tpill button'));
   assert(q('[data-in=sa]').value === '7' && q('[data-in=sb]').value === '5', 'typed scores stay');
   ok('typed scores are left alone');
   process.exit(0);
-})().catch(e => { console.log('FAILED:', e.message); process.exit(1); });
+})().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });
