@@ -290,6 +290,8 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-147**: The log-in screen shows the logo, "Badminton Tracker" and a one-line description, labelled fields, a show/hide control, "Forgot your passcode? Ask your admin to reset it." and a "Watch live" button. The passcode opens a number keypad.
 - **FR-148**: The player picker is titled "Replace X with" and lists names with their "due" tags. For each player on the other team it offers "Switch with Y"; "Move to Team" appears only when that team has room. "Remove from match" is neutral.
 - **FR-149**: A session card in a list shows its date only when the session does not start today (in the viewer's time zone).
+- **FR-150**: The Partners and Opponents tables list only players met in 3 or more matches, within the chosen format; the server sends no others. One line above the tables says so.
+- **FR-151**: The first tab is "Home" with a house icon, headed "Badminton Tracker". It groups sessions under "Live now" and "Upcoming".
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -392,6 +394,8 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-24: "Live" tab renamed "Home", since it also lists upcoming sessions (FR-151).
+- 2026-12-24: Stats tables need 3 matches too (FR-150).
 - 2026-12-24: Clearer player picker; no date on today's cards (FR-148, FR-149).
 - 2026-12-24: Shorter match form and a new log-in screen (FR-146, FR-147).
 - 2026-12-24: Unplayed players last in standings; match form grid, swap button and empty state (FR-144, FR-145).

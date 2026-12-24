@@ -232,3 +232,8 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 
 ## Phase 37: Player picker and card time
 - [x] T300 FR-148, FR-149
+
+## Phase 38: Stats tables minimum
+- [x] T301 FR-150, migration 42
+- [x] T302 Released together with FR-151
+- [x] T303 FR-151

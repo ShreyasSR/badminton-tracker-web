@@ -108,10 +108,10 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   };
   await make('Badminton X1');
   assert(d.body.classList.contains('in-session') && /#s=/.test(w.location.hash) && q('.shead [data-act=sback]') && q('.shead [data-act=manage]'), 'own screen with header');
-  assert(!q('[data-act=add]') && nav() === 'Live,My sessions,Add match,Stats,Account', 'plus is Add match: ' + nav());
+  assert(!q('[data-act=add]') && nav() === 'Home,My sessions,Add match,Stats,Account', 'plus is Add match: ' + nav());
   ok('a new session opens on its own screen: header with Back and Manage, "+" reads Add match');
   tap('[data-act=sback]'); await until(w, () => q('.card.sum'), 'list');
-  assert(!d.body.classList.contains('in-session') && !w.location.hash && !q('.section') && !q('.actions') && nav() === 'Live,My sessions,New session,Stats,Account', 'list: ' + nav());
+  assert(!d.body.classList.contains('in-session') && !w.location.hash && !q('.section') && !q('.actions') && nav() === 'Home,My sessions,New session,Stats,Account', 'list: ' + nav());
   ok('Back returns to a list of summary cards, and "+" reads New session');
   await make('Badminton X2');
   tap('#nav [data-tab=live]'); assert(d.querySelectorAll('#view .card.sum').length === 2 && !w.location.hash, 'two summaries');
@@ -138,7 +138,7 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   const id = w.location.hash.slice(3);
   await w.eval(`rpc('delete_session', {p_session_id: '${id}'})`).catch(() => {});
   if (await w.eval(`rpc('get_session', {p_session_id: '${id}', p_token: token()}).then(() => true, () => false)`)) {
-    require('child_process').execSync(`supabase db query --yes --local "delete from public.sessions where id='${id}'"`, {cwd: require('path').join(__dirname, '../..'), stdio: 'pipe'});
+    sql(`delete from public.sessions where id='${id}'`);
   }
   await w.eval('refresh({changed: true}).then(render)');
   await until(w, () => !q('.card.detail'), 'left the deleted session');

@@ -72,6 +72,7 @@ supabase migration up --local       # later: apply new migrations
 C=$(docker ps --format '{{.Names}}' | grep supabase_db)
 for f in sessions reads users auth origin; do docker exec -i $C psql -U postgres -v ON_ERROR_STOP=1 < db/tests_$f.sql 2>&1 | grep -o TESTS_PASSED; done
 tests/local/run.sh                  # all browser tests (tests/e2e), or name some: run.sh e2e2 e2e4
+                                    # 4 run in parallel, each on a copy of the database (JOBS=1 for one at a time)
 supabase stop
 ```
 `tests/local/use-local.js` rewrites the project URL and key and throws if a test tries to reach a hosted project.

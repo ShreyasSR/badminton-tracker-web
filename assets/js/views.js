@@ -1,12 +1,12 @@
 // ---------- rendering ----------
 const AVATAR = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/></svg>';
 const NAV_ICONS = {
-  live: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M5.6 5.6a9 9 0 0 0 0 12.8l1.4-1.4a7 7 0 0 1 0-10zm12.8 0L17 7a7 7 0 0 1 0 10l1.4 1.4a9 9 0 0 0 0-12.8z"/></svg>',
+  live: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/></svg>',
   mine: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M4 5h2v2H4zm4 0h12v2H8zM4 11h2v2H4zm4 0h12v2H8zM4 17h2v2H4zm4 0h12v2H8z"/></svg>',
   new: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>'
 };
 function renderNav() {
-  const t = [['live', 'Live', NAV_ICONS.live]];
+  const t = [['live', 'Home', NAV_ICONS.live]];
   if (me) {
     t.push(['mine', 'My sessions', NAV_ICONS.mine]);
     if (can(me, 'add_sessions')) t.push(['new', 'New session', NAV_ICONS.new]);
@@ -274,7 +274,7 @@ function renderLive() {
   const now = live.filter(p => p.session.is_live && !p.session.backdated);
   const soon = live.filter(p => p.session.is_upcoming).sort((a, b) => new Date(a.session.starts_at) - new Date(b.session.starts_at));
   if (!now.length && !soon.length) return '<div class="empty"><b>No live sessions right now</b>Sessions appear here while they run and for 30 minutes after they end.</div>';
-  return now.map(p => card(p)).join('') +
+  return (now.length ? `<h2 class="group-title">Live now</h2>${now.map(p => card(p)).join('')}` : '') +
     (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p)).join('')}` : '');
 }
 function renderMine() {
@@ -381,7 +381,7 @@ function render() {
   renderNav();
   document.body.classList.toggle('logging-in', !me && tab === 'account');
   document.body.classList.toggle('first-login', !!(me && me.must_change_passcode));
-  $('title').textContent = {live: 'Live', mine: 'My sessions', new: 'New session', stats: me ? 'Stats' : 'Live', venues: me ? 'Venues and courts' : 'Log in'}[tab] || (me ? 'Account' : 'Log in');
+  $('title').textContent = {live: 'Badminton Tracker', mine: 'My sessions', new: 'New session', stats: me ? 'Stats' : 'Badminton Tracker', venues: me ? 'Venues and courts' : 'Log in'}[tab] || (me ? 'Account' : 'Log in');
   document.body.classList.toggle('in-session', inSession());
   setTimeout(() => document.body.classList.toggle('sheet-open', !!document.querySelector('.sheet')), 0);
   // redrawing an open match form must not lose its place

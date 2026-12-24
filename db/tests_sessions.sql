@@ -566,8 +566,8 @@ begin
   assert (r->>'points_for')::int = 66 and (r->>'points_against')::int = 52 and (r->>'sessions')::int = 1, 'points and sessions: ' || r::text;
   assert r->'form' = '["D","L","W","W"]'::jsonb, 'form is newest first: ' || (r->'form')::text;
   assert r->'streak' = '{"result":"D","count":1}'::jsonb and (r->>'best_win_streak')::int = 2, 'streaks: ' || r::text;
-  assert (select (e->>'played')::int = 2 and (e->>'won')::int = 2 from jsonb_array_elements(r->'partners') e where e->>'name' = 'P3'), 'partner record';
-  assert (select (e->>'played')::int = 2 and (e->>'won')::int = 0 and (e->>'drawn')::int = 1 from jsonb_array_elements(r->'opponents') e where e->>'name' = 'P3'), 'opponent record';
+  assert not exists (select 1 from jsonb_array_elements((r->'partners') || (r->'opponents')) e where (e->>'played')::int < 3), 'fewer than 3 matches together are not listed';
+  assert (select (e->>'played')::int = 3 and (e->>'won')::int = 2 from jsonb_array_elements(r->'opponents') e where e->>'name' = 'P5'), 'opponent record: ' || (r->'opponents')::text;
   assert (public.my_stats(t_b)->'formats'->'all'->>'played')::int = 0 and public.my_stats(t_b)->'formats'->'all'->'form' = '[]'::jsonb, 'no matches: zeros';
   assert pg_temp.fails(format('select public.my_stats(%L)', 'bogus-bogus-bogus-bogus'), 'unauthenticated'), 'needs a session';
 
@@ -601,7 +601,7 @@ begin
     from public.match_players me join public.matches m on m.id = me.match_id and m.status = 'completed'
     join public.match_players o on o.match_id = m.id and o.team <> me.team
     where me.user_id = (select id from public.users where display_name = 'P1') and (select count(*) from public.match_players z where z.match_id = m.id) = 2
-    group by o.user_id
+    group by o.user_id having count(*) >= 3
   ), tops as (
     (select k from full_set order by played desc, won desc, lower(name) collate "C", k limit 10)
     union (select k from full_set order by played, won desc, lower(name) collate "C", k limit 10)

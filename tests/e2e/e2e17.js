@@ -107,8 +107,8 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
 (async () => {
   const w = await load(); await until(w, () => txt(w).length > 0, 'render'); await login(w, 'zz_ui_admin');
   const nav = w.document.getElementById('nav');
-  assert([...nav.querySelectorAll('button')].map(b => b.textContent.trim()).join() === 'Live,My sessions,New session,Stats,Account', 'bottom bar items');
-  ok('bottom bar: Live, My sessions, New session (+), Stats, Account');
+  assert([...nav.querySelectorAll('button')].map(b => b.textContent.trim()).join() === 'Home,My sessions,New session,Stats,Account', 'bottom bar items');
+  ok('bottom bar: Home, My sessions, New session (+), Stats, Account');
   click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=venue]'), 'form'); await sleep(700);
   const q = s => all(w).querySelector(s), start = () => q('[data-act=create]');
   assert(start().textContent === 'Add 2 players to start' && start().classList.contains('off') && !q('.rchip') && q('[data-act=dur][data-n="120"]').classList.contains('on'), 'first time: ' + start().textContent);

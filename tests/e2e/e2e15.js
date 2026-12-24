@@ -143,6 +143,8 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   assert(!/Win rate by session/.test(st().textContent) && /point difference/.test(st().textContent), 'under five sessions: no trend');
   w.eval("myStats.formats.all.trend = [{at: '2026-01-01T10:00:00Z', played: 4, won: 1}, {at: '2026-01-08T10:00:00Z', played: 4, won: 3}, {at: '2026-01-15T10:00:00Z', played: 2, won: 1}, {at: '2026-01-22T10:00:00Z', played: 2, won: 2}, {at: '2026-01-29T10:00:00Z', played: 1, won: 0}]; render()");
   assert([...st().querySelectorAll('.trend b')].map(b => b.textContent).join() === '25,75,50,100,0', 'trend oldest first');
+  { const played = [...st().querySelectorAll('[data-top] tr td:nth-child(2)')].map(td => +td.textContent);
+    assert(played.length && played.every(n => n >= 3) && !w.eval('[...myStats.formats.all.partners, ...myStats.formats.all.opponents].some(x => x.played < 3)'), 'only 3 or more: ' + played); }
   assert(st().querySelectorAll('table').length === 2, 'partners and opponents');
   ok('Your stats screen: 75% · 3–1 · +6, form LWWW, streaks, best partner, no false toughest opponent and both tables');
   const fmtBtn = f => st().querySelector(`[data-act=sfmt][data-f="${f}"]`);

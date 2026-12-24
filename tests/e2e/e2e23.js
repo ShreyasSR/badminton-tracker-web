@@ -113,7 +113,7 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   const t = txt(w, q('.card'));
   assert(/\(closed early\)/.test(q('.sinfo .when').textContent) && /The session was closed at /.test(t) && !/at the end time/.test(t), 'real end time: ' + q('.sinfo .when').textContent);
   ok('closed early: the header shows the real end time (' + q('.sinfo .when').textContent + ') and attendance says so');
-  assert(nav() !== 'Live' && d.querySelector('[data-tab=mine]').classList.contains('on'), 'My sessions highlighted: ' + nav());
+  assert(nav() !== 'Home' && d.querySelector('[data-tab=mine]').classList.contains('on'), 'My sessions highlighted: ' + nav());
   assert(!q('[data-act=mrepeat]') && !/Winner/.test(t) === false, 'no rematch');
   assert([...q('.att-row .st') ? d.querySelectorAll('#view .att-row .st.away') : []].every(x => x.classList.contains('sr')), 'no checked-out tags');
   ok('ended: My sessions highlighted, no Rematch, no "Checked out" tags, winner named');
