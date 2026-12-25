@@ -751,5 +751,4 @@ input::-ms-reveal,input::-ms-clear{display:none}
 body.on-new main > h1{display:none}
 .page > .shead{margin:-16px -16px 14px;background:var(--bg);border-radius:0}
 .page > .shead + .section{margin-top:0}
-.ctype{margin:-4px 0 12px}
-.ctype[hidden]{display:none}
+.ctypes{margin-top:10px}

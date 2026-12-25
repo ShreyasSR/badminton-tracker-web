@@ -131,7 +131,7 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   // session with venue and court
   click(w, btnStarts(w, 'New session')); await until(w, () => q('[data-in=court]'), 'new'); await sleep(700);
   setv(w, q('[data-in=venue]'), 'zz sports hall');
-  assert(qa('#court-list option').map(o => o.value).join() === 'Court 1', 'courts suggested for the venue: ' + qa('#court-list option').map(o => o.value));
+  assert(qa('#court-list option').map(o => o.value).join() === 'Court 1 (Wooden)', 'courts suggested for the venue: ' + qa('#court-list option').map(o => o.value));
   setv(w, q('[data-in=court]'), 'court 1');
   for (const n of ['zz_ui_p1', 'zz_ui_p2']) { const real = () => results(all(w)).find(b => !b.classList.contains('add-new') && b.textContent.includes(n)); setv(w, q('[data-in=q]'), n); await until(w, () => real(), n); click(w, real()); }
   click(w, q('[data-act=create]')); await until(w, () => q('[data-card] .maplink'), 'created');

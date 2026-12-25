@@ -240,7 +240,7 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-097**: Navigation is a bottom bar: Live, My sessions, New session (prominent "+"), Stats, Account; visitors see Live and Account.
 - **FR-098**: A session card opens in play view: add, rematch, score, complete, start and add result, plus check-in while the session runs. A "Manage" button (only for people who may change something) reveals edit, rename, close, reopen, delete, History, match edit and delete, the admins line, gear marks and attendance of finished sessions; "Done" hides them.
 - **FR-099**: Deleting a match takes one tap and shows "Match deleted · Undo" for 8 seconds. Undo calls `restore_match`, which puts back the same match (same id, time, players, score and state) from the history, for users who may delete matches.
-- **FR-100**: New session offers Venue (optional; suggestions from all venues, the last one used is prefilled), an optional Title, "Same as last time" and recent players as one-tap picks (`recent_players`), and duration chips 1h / 1.5h / 2h with "Custom" for an exact end. The start button reads "Add 2 players to start" and is dimmed until two are picked.
+- **FR-100**: New session offers Venue (optional and empty at first; suggestions from all venues), an optional Title, "Same as last time" and recent players as one-tap picks (`recent_players`), and duration chips 1h / 1.5h / 2h with "Custom" for an exact end. The start button reads "Add 2 players to start" and is dimmed until two are picked.
 - **FR-101**: Venues are rows in `venues` (name 1 to 40 characters, unique ignoring case and extra spaces), referenced by `sessions.venue_id`. A session's title is optional (0 to 60 characters) and both can be changed in Edit session; renaming may clear the title. Changes are recorded in history.
 - **FR-102**: A session card's heading is the title, else the venue, else "Badminton". Under it: the venue (only when there is a title that does not already contain it), then weekday, date and start–end time, then players and matches.
 - **FR-103**: `courts` belong to a venue (name 1 to 30 characters, unique within the venue ignoring case and extra spaces) with an optional `court_type`. `court_types` is a table, seeded with Wooden and Synthetic. A session may name a court of its venue; typing a new court name creates it.
@@ -309,7 +309,8 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-166**: The super admin may unlink anyone on the user's page. A rejected or removed link is not made again by an import unless the owner does it.
 - **FR-167**: On New session, the pill row is labelled as the viewer's most recent players (up to 12) and points to search for anyone else.
 - **FR-168**: New session has the fixed header with Back, and a Cancel button under the main one. Either discards the form and returns to the screen it was opened from, as does the phone's Back button. Reloading keeps New session open.
-- **FR-169**: After a Playo import, the court type Playo lists (e.g. Wooden) shows under the Court field while that court is entered.
+- **FR-169**: Court has an optional Wooden / Synthetic choice under the Court field (New session and Edit). Suggestions read "Court 1 (Wooden)"; a Playo import selects the type.
+- **FR-170**: A court is identified by venue, name and type, so "Court 1" Wooden and "Court 1" Synthetic can both exist. A court without a type takes the first type given for it, and the venue manager allows a repeated name only when both courts have different types. A name shared by several courts needs a type. Import matches by the app's court ID first, then name and type; the overlap warning treats different types as different courts.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -412,6 +413,8 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-25: Courts are distinct by type, with a type choice on the session form (FR-169, FR-170).
+- 2026-12-25: New session no longer pre-fills the last venue and court (FR-100).
 - 2026-12-25: Session admins are called organiser and co-organisers; links to other apps are confirmed or removed by their owner (FR-165, FR-166).
 - 2026-12-25: Per-session admins replace the creator-only and role-based rights (FR-160–FR-163); Playo link clashes (FR-164).
 - 2026-12-25: `external_ids` on users, venues and courts (FR-159); players gain rights on their own sessions, account creation stays with admins (FR-157).

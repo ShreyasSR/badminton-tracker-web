@@ -1,12 +1,12 @@
 // ---------- new session: venue, recent players, duration ----------
 const DURATIONS = [[60, '1h'], [90, '1.5h'], [120, '2h']];
-let recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null};
+let recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null, court_types: []};
 const newStart = s => (s.sched || s.past) && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
 async function loadRecent() {
   try { recent = await rpc('recent_players') || recent; } catch (e) { recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null}; }
 }
 function resetNew() {
-  Object.assign(G('__new'), {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', nu: null, err: '', sched: false, past: false, start: '', end: '', endTouched: false, playo: null, purl: '', perr: '', dups: null, dupKey: ''});
+  Object.assign(G('__new'), {title: '', venue: '', vnew: '', court: '', ctype: '', vtouched: false, dur: 120, pick: {}, q: '', nu: null, err: '', sched: false, past: false, start: '', end: '', endTouched: false, playo: null, purl: '', perr: '', dups: null, dupKey: ''});
 }
 // New session has its own history entry, so the phone's Back button leaves it like Cancel does.
 const enterNew = () => history.pushState({n: true, from: G('__new').from, pushed: true}, '', '#new');
@@ -37,8 +37,17 @@ function durationHtml(s, base) {
 const venueField = (value, g) => `<div class="field vsearch"><label class="lbl">Venue</label><input type="text" maxlength="40" placeholder="Search or add a venue" data-in="venue" data-g="${g}" autocomplete="off" spellcheck="false" autocapitalize="words" value="${esc(value)}"><div class="vsug" data-vsug></div></div>`;
 
 const courtsAt = venue => { const k = Object.keys(recent.courts || {}).find(n => n.toLowerCase() === venue.trim().toLowerCase()); return k ? recent.courts[k] : []; };
-const courtOptions = venue => courtsAt(venue).map(c => `<option value="${esc(c)}">`).join('');
-const courtField = (value, venue, g) => `<div class="field"><label class="lbl">Court <span class="mute">(optional)</span></label><input type="text" maxlength="30" placeholder="e.g. Court 1" data-in="court" data-g="${g}" list="court-list" autocomplete="off" value="${esc(value)}"><datalist id="court-list">${courtOptions(venue)}</datalist></div>`;
+const courtTypes = () => recent.court_types && recent.court_types.length ? recent.court_types : ['Wooden', 'Synthetic'];
+const courtLabel = c => c.type ? `${c.name} (${c.type})` : c.name;
+const courtOptions = venue => courtsAt(venue).map(c => `<option value="${esc(courtLabel(c))}">`).join('');
+// A picked suggestion reads "Court 1 (Wooden)": split it into the name and the type.
+function splitCourt(text) {
+  const m = /^(.*\S)\s*\(([^()]+)\)$/.exec(text), type = m && courtTypes().find(t => t.toLowerCase() === m[2].trim().toLowerCase());
+  return type ? {name: m[1], type} : null;
+}
+function paintCourtType(group, type) { group.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === type); b.setAttribute('aria-pressed', b.dataset.v === type); }); }
+const courtField = (value, venue, g, type) => `<div class="field"><label class="lbl">Court <span class="mute">(optional)</span></label><input type="text" maxlength="30" placeholder="e.g. Court 1" data-in="court" data-g="${g}" list="court-list" autocomplete="off" value="${esc(value)}"><datalist id="court-list">${courtOptions(venue)}</datalist>
+  <div class="seg ctypes" role="group" aria-label="Court type">${courtTypes().map(t => `<button type="button" class="${type === t ? 'on' : ''}" aria-pressed="${type === t}" data-act="ctype" data-g="${g}" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
 
 // Card heading and the line under it, with or without a title.
 function sessionHeading(g) {

@@ -262,3 +262,6 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T314 FR-167, FR-168
 - [x] T315 Phone Back button on New session (FR-168)
 - [x] T316 Court type on the import form (FR-169)
+
+## Phase 44: Court types
+- [x] T317 Empty venue on New session (FR-100), FR-169, FR-170, migration 48

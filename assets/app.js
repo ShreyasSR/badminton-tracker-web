@@ -24,6 +24,7 @@ const ERRORS = {
   invalid_input: 'Invalid input.'
 };
 const INPUT_FIELDS = {
+  court_which: 'There is more than one court with that name here. Choose Wooden or Synthetic.',
   username: 'Username must be 3–24 characters: letters, numbers, . _ -',
   display_name: 'Name must be 1–40 characters.',
   passcode: 'Passcode must be exactly 6 digits.',

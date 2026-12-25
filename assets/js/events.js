@@ -29,7 +29,11 @@ $('view').addEventListener('input', e => {
   const s = G(t.dataset.g || '__new');
   if (k.startsWith('nu_')) { if (s.nu) s.nu[k.slice(3)] = t.value; return; }
   s[k] = t.value;
-  if (k === 'court') { const hint = document.querySelector('[data-ctype]'); if (hint) hint.hidden = t.value.trim().toLowerCase() !== hint.dataset.ctype.toLowerCase(); }
+  if (k === 'court') {
+    const picked = splitCourt(t.value);
+    if (picked) { s.court = t.value = picked.name; s.ctype = picked.type; const group = t.closest('.field').querySelector('.ctypes'); if (group) paintCourtType(group, s.ctype); }
+    return;
+  }
   if (k === 'end' && t.dataset.g === '__new') s.endTouched = true;
   if (k === 'venue') { s.vtouched = true; s.err = ''; showSuggestions(t); const dl = document.getElementById('court-list'); if (dl) dl.innerHTML = courtOptions(t.value); return; }
   if (k === 'start' && !t.dataset.g && !s.endTouched && t.value && !isNaN(new Date(t.value))) {
@@ -281,7 +285,7 @@ $('view').addEventListener('click', async e => {
   if (act === 'edit') {
     await loadPlayers();
     await loadRecent();
-    s.mode = 'edit'; s.title = p.session.title; s.venue = p.session.venue || ''; s.vnew = ''; s.court = p.session.court || ''; s.pick = {}; s.q = ''; s.err = '';
+    s.mode = 'edit'; s.title = p.session.title; s.venue = p.session.venue || ''; s.vnew = ''; s.court = p.session.court || ''; s.ctype = p.session.court_type || ''; s.pick = {}; s.q = ''; s.err = '';
     s.end = s.endOrig = localInput(new Date(p.session.ends_at));
     p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
     render(); return;
@@ -319,11 +323,11 @@ $('view').addEventListener('click', async e => {
       const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
       const endChanged = s.end && s.end !== s.endOrig;
       const venueChanged = s.venue.trim() !== (p.session.venue || '');
-      const courtChanged = s.court.trim() !== (p.session.court || '');
+      const courtChanged = s.court.trim() !== (p.session.court || '') || (!!s.court.trim() && s.ctype !== (p.session.court_type || ''));
       if (s.title.trim() !== p.session.title || venueChanged || courtChanged || endChanged) {
         const a2 = {p_session_id: id, p_title: s.title, p_expected_version: v};
         if (venueChanged) a2.p_venue = s.venue;
-        if (courtChanged || (venueChanged && s.court.trim())) a2.p_court = s.venue.trim() ? s.court : '';
+        if (courtChanged || (venueChanged && s.court.trim())) { a2.p_court = s.venue.trim() ? s.court : ''; a2.p_court_type = a2.p_court.trim() ? s.ctype || null : null; }
         if (endChanged) {
           const d = new Date(s.end);
           if (isNaN(d)) throw new AppError('invalid_input', 'ends_at');
@@ -423,6 +427,7 @@ $('view').addEventListener('click', async e => {
     if (history.state && history.state.n && history.state.pushed) history.back(); else { leaveNew(); await closeNew(G('__new').from); }
     return;
   }
+  if (act === 'ctype') { s.ctype = s.ctype === b.dataset.v ? '' : b.dataset.v; paintCourtType(b.parentElement, s.ctype); return; }
   if (act === 'pimport') { await playoImport(); return; }
   if (act === 'popen') { leaveNew(); tab = 'live'; await openSession(u); try { await refresh(); } catch (x) {} render(); return; }
   if (act === 'prefresh') { await playoRefresh(id); return; }
@@ -432,7 +437,7 @@ $('view').addEventListener('click', async e => {
   if (act === 'create') {
     const n = G('__new'), ids = Object.keys(n.pick).filter(k => n.pick[k]);
     if (ids.length < 2) { n.err = INPUT_FIELDS.players; render(); return; }
-    const args = {p_title: n.title, p_player_ids: ids, p_venue: n.venue, p_court: n.venue.trim() ? n.court : null};
+    const args = {p_title: n.title, p_player_ids: ids, p_venue: n.venue, p_court: n.venue.trim() ? n.court : null, p_court_type: n.venue.trim() && n.court.trim() ? n.ctype || null : null};
     if (n.sched) {
       const d = new Date(n.start);
       if (!n.start || isNaN(d) || d < Date.now() - 60000 || d > Date.now() + 7 * 864e5) { n.err = INPUT_FIELDS.starts_at; render(); return; }
@@ -452,9 +457,9 @@ $('view').addEventListener('click', async e => {
     busy = true;
     try {
       // warn once about a session at the same place and time; pressing again creates it anyway
-      const key = [n.venue, n.court, n.sched || n.past ? n.start : 'now', n.end].join('|').toLowerCase();
+      const key = [n.venue, n.court, n.ctype, n.sched || n.past ? n.start : 'now', n.end].join('|').toLowerCase();
       if (n.venue.trim() && n.dupKey !== key) {
-        const dups = await rpc('find_overlaps', {p_venue: n.venue, p_court: n.court, p_starts_at: args.p_starts_at || null, p_ends_at: args.p_ends_at});
+        const dups = await rpc('find_overlaps', {p_venue: n.venue, p_court: n.court, p_court_type: args.p_court_type, p_starts_at: args.p_starts_at || null, p_ends_at: args.p_ends_at});
         n.dupKey = key;
         if (dups.length) { n.dups = dups; busy = false; render(); return; }
       }

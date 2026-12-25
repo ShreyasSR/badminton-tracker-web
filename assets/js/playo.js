@@ -54,20 +54,12 @@ async function playoImport() {
     if (!game.existing) {
       const start = new Date(game.starts_at), later = start - Date.now() > 5 * 60000;
       // a game already under way starts now and keeps its end time
-      Object.assign(n, {venue: game.our_venue || game.venue.name, vtouched: true, court: game.our_court || (game.court ? game.court.name : ''),
+      Object.assign(n, {venue: game.our_venue || game.venue.name, vtouched: true, court: game.our_court || (game.court ? game.court.name : ''), ctype: game.our_court_type || (game.court && game.court.type) || '',
         sched: later, past: false, start: later ? localInput(start) : '', dur: 'custom', end: localInput(new Date(game.ends_at)), endTouched: true, err: '', dups: null,
         pick: Object.fromEntries(game.players.filter(x => x.user_id).map(x => [x.user_id, true]))});
     }
   } catch (e) { n.perr = e.message; }
   n.pbusy = false; render();
-}
-
-// The imported court's type, shown while that court is still the one entered.
-function courtTypeHint(s) {
-  const st = s.playo, court = st && !st.game.existing && st.game.court;
-  if (!court || !court.type) return '';
-  const name = st.game.our_court || court.name;
-  return `<p class="hint ctype" data-ctype="${esc(name)}" ${s.court.trim().toLowerCase() === name.toLowerCase() ? '' : 'hidden'}>Playo lists it as a <b>${esc(court.type)}</b> court.</p>`;
 }
 
 // What save_playo needs, taken from the imported game.

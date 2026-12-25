@@ -137,11 +137,11 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
 
   // venue remembered and same as last time
   click(w, btnStarts(w, 'New session')); await until(w, () => q('[data-act=same]'), 'recent');
-  assert(q('[data-in=venue]').value === 'zz Court One', 'venue prefilled from the last session');
+  assert(q('[data-in=venue]').value === '' && q('[data-in=court]').value === '', 'venue and court start empty');
   assert([...all(w).querySelectorAll('.rchip')].map(b => b.textContent).sort().join() === 'ZZ One,ZZ Two', 'recent players');
   click(w, q('[data-act=same]')); assert(start().textContent === 'Start session' && all(w).querySelectorAll('.rchip.on').length === 2, 'same as last time');
   assert(/Your recent players\. Search below/.test(all(w).querySelector('.rlabel').textContent), 'labelled');
-  ok('"Same as last time" picks both players in one tap; venue is remembered');
+  ok('"Same as last time" picks both players in one tap; venue and court start empty');
   click(w, q('.rchip.on')); assert(start().textContent === 'Add 1 more player to start', 'recent chip toggles');
   ok('recent player chips toggle');
   click(w, w.document.querySelector('[data-tab=live]')); await until(w, () => all(w).querySelector('[data-card]'), 'live again');

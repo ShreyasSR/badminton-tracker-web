@@ -143,9 +143,11 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   await until(w, () => qa('.prow').length === 4, 'imported');
   assert(q('[data-in=venue]').value === 'zz Playo Arena' && q('[data-in=court]').value === 'Court 6' && q('[data-act=wmode][data-w=later]').classList.contains('on'), 'filled: ' + q('[data-in=venue]').value);
   assert(!q('[data-act=pnew]'), 'players cannot create accounts');
-  assert(!q('.ctype').hidden && /Wooden court/.test(q('.ctype').textContent), 'court type shown');
-  setv(w, q('[data-in=court]'), 'Court 9'); assert(q('.ctype').hidden, 'hidden for another court');
-  setv(w, q('[data-in=court]'), 'Court 6'); assert(!q('.ctype').hidden, 'back for the imported court');
+  const on = () => qa('.ctypes .on').map(b => b.textContent).join();
+  assert(on() === 'Wooden', 'type selected from Playo: ' + on());
+  tap('.ctypes [data-v=Synthetic]'); assert(on() === 'Synthetic', 'changed');
+  tap('.ctypes [data-v=Synthetic]'); assert(on() === '', 'cleared');
+  setv(w, q('[data-in=court]'), 'Court 6 (Wooden)'); assert(q('[data-in=court]').value === 'Court 6' && on() === 'Wooden', 'a suggestion sets name and type');
   const pick = (name, user) => { const sel = qa('.prow').find(r => r.textContent.startsWith(name)).querySelector('select'); change(q(`select[data-pl="${sel.dataset.pl}"]`), [...sel.options].find(o => o.textContent.includes('(@' + user + ')')).value); };
   pick('Host Playo', 'zz_ui_p1'); pick('Uno Playo', 'zz_ui_p2'); pick('Co Playo', 'zz_ui_p3');
   tap('[data-act=create]'); await until(w, () => q('.card.detail'), 'created');

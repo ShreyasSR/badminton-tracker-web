@@ -62,5 +62,22 @@ begin
   assert pg_temp.fails(format('select public.unlink_user_link(%L,%L,%L)', t1, p2, 'playo'), 'forbidden'), 'only the super admin unlinks others';
   insert into public.users (username, display_name, passcode_hash, role) values ('pl_sa','PL Root',hp,'super_admin');
   assert public.unlink_user_link(public.login('pl_sa','passcode1')->>'token', p2, 'playo')->>'playo' is null, 'super admin unlinks';
+  -- the same court name with another type is another court ------------------------------------
+  g := public.create_session(t1, '', array[p1,p2]::uuid[], ts, ts + interval '2 hours', 'PL Arena', 'court 9', 'Synthetic');
+  assert g->'session'->>'court_type' = 'Synthetic' and (select count(*) from public.courts c join public.venues v on v.id = c.venue_id where v.name = 'PL Arena') = 2, 'two courts 9';
+  assert pg_temp.fails(format('select public.create_session(%L,%L,%L,%L,%L,%L,%L)', t1, '', array[p1,p2]::uuid[], ts, ts + interval '1 hour', 'PL Arena', 'Court 9'), 'invalid_input'), 'which one?';
+  assert jsonb_array_length(public.find_overlaps(t2, 'PL Arena', 'Court 9', ts, ts + interval '1 hour', 'Wooden')) = 1
+     and jsonb_array_length(public.find_overlaps(t2, 'PL Arena', 'Court 9', ts, ts + interval '1 hour', 'Synthetic')) = 1
+     and jsonb_array_length(public.find_overlaps(t2, 'PL Arena', 'Court 9', ts, ts + interval '1 hour')) = 2, 'warning per type';
+  r := public.playo_resolve(t1, jsonb_set(game, '{court}', '{"id":"100","name":"Court 9","type":"Synthetic"}'));
+  assert r->>'our_court_type' = 'Synthetic', 'matched by type: ' || r::text;
+  assert public.playo_resolve(t1, game)->>'our_court_type' = 'Wooden', 'matched by id';
+  g := public.create_session(t1, '', array[p1,p2]::uuid[], ts, ts + interval '1 hour', 'PL Arena', 'Court 3');
+  g := public.create_session(t1, '', array[p1,p2]::uuid[], ts, ts + interval '1 hour', 'PL Arena', 'Court 3', 'Wooden');
+  assert (select count(*) from public.courts where name = 'Court 3') = 1 and g->'session'->>'court_type' = 'Wooden', 'an untyped court takes the type';
+  insert into public.users (username, display_name, passcode_hash, role) values ('pl_ad','PL Admin',hp,'admin');
+  r := public.list_venues(public.login('pl_ad','passcode1')->>'token');
+  assert pg_temp.fails(format('select public.save_court(%L, null, %L, %L)', public.login('pl_ad','passcode1')->>'token',
+    (select id from public.venues where name = 'PL Arena'), 'Court 9'), 'invalid_input'), 'no untyped twin of a typed court';
   raise exception 'TESTS_PASSED';
 end $$;

@@ -159,3 +159,5 @@ UI diffs `snapshot[v]` against `snapshot[v-1]` for a readable summary and uses `
 
 ## session_organisers
 `session_organisers(session_id → sessions cascade, user_id → users cascade, added_by → users null, created_at)`, primary key `(session_id, user_id)`, RLS-locked. A trigger adds the creator on insert; another removes a non-creator who leaves `session_players`. The `own` scope of `role_permissions` means "has a row here".
+
+Courts are unique on `(venue_id, lower(name), court_type_id)`, nulls not distinct (FR-170).
