@@ -307,6 +307,8 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-164**: A Playo ID belongs to one user only, and a user has one Playo ID. Where a choice in the import would clash, the app says so and gives the contact "sr.shreyu2001-at-gmail-dot-com" to resolve it.
 - **FR-165**: A link to another app made by someone else is unconfirmed until its owner accepts it. The owner is asked on Home and Account ("Yes, it's me" / "Not me"), with a link to that profile, and may unlink later on Account. A link someone makes for themselves is confirmed. Links that already exist start unconfirmed.
 - **FR-166**: The super admin may unlink anyone on the user's page. A rejected or removed link is not made again by an import unless the owner does it.
+- **FR-167**: On New session, the pill row is labelled as the viewer's most recent players (up to 12) and points to search for anyone else.
+- **FR-168**: New session has the fixed header with Back, and a Cancel button under the main one. Either discards the form and returns to the screen it was opened from.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases

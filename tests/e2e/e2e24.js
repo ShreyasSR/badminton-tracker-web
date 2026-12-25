@@ -128,6 +128,11 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   const change = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('change', {bubbles: true})); };
   click(w, btnStarts(w, 'New session')); await until(w, () => q('[data-in=purl]'), 'form'); await sleep(700);
   ok('a player has the New session tab, with "Import from Playo"');
+  assert(d.body.classList.contains('on-new') && q('.shead [data-act=ncancel]'), 'header with Back');
+  setv(w, q('[data-in=title]'), 'zz typed'); click(w, btn(w, 'Cancel', q('.page')));
+  assert(!d.body.classList.contains('on-new') && d.querySelector('[data-tab=live]').classList.contains('on'), 'back where it came from');
+  click(w, btnStarts(w, 'New session')); await until(w, () => q('[data-in=title]'), 'reopened'); await sleep(700);
+  assert(q('[data-in=title]').value === '', 'discarded'); ok('Cancel discards the form and returns to the previous screen');
   setv(w, q('[data-in=purl]'), 'https://go.playo.app/PLAYOO/test'); tap('[data-act=pimport]');
   await until(w, () => qa('.prow').length === 4, 'imported');
   assert(q('[data-in=venue]').value === 'zz Playo Arena' && q('[data-in=court]').value === 'Court 6' && q('[data-act=wmode][data-w=later]').classList.contains('on'), 'filled: ' + q('[data-in=venue]').value);

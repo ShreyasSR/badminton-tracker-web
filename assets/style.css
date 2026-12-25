@@ -744,3 +744,10 @@ input::-ms-reveal,input::-ms-clear{display:none}
 /* ---------- Confirm a linked profile ---------- */
 .pask{border:1px solid var(--b);border-radius:10px;padding:12px 14px;margin-bottom:12px}
 .pask p{margin:0 0 10px}
+.field .rchips{margin-bottom:12px}
+.rlabel{margin:10px 0 0}
+
+/* ---------- New session header ---------- */
+body.on-new main > h1{display:none}
+.page > .shead{margin:-16px -16px 14px;background:var(--bg);border-radius:0}
+.page > .shead + .section{margin-top:0}

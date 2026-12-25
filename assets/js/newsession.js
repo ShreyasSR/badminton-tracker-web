@@ -5,11 +5,14 @@ const newStart = s => (s.sched || s.past) && s.start && !isNaN(new Date(s.start)
 async function loadRecent() {
   try { recent = await rpc('recent_players') || recent; } catch (e) { recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null}; }
 }
+function resetNew() {
+  Object.assign(G('__new'), {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', nu: null, err: '', sched: false, past: false, start: '', end: '', endTouched: false, playo: null, purl: '', perr: '', dups: null, dupKey: ''});
+}
 const picked = s => Object.keys(s.pick).filter(k => s.pick[k]);
 function recentHtml(s) {
   if (!recent.recent.length) return '';
   const same = recent.last.length >= 2 ? `<button type="button" class="sec sm" data-act="same">Same as last time</button>` : '';
-  return `<div class="field">${same}<div class="rchips">${recent.recent.map(u => `<button type="button" class="rchip ${s.pick[u.id] ? 'on' : ''}" aria-pressed="${!!s.pick[u.id]}" data-act="rpick" data-u="${u.id}">${esc(u.display_name)}</button>`).join('')}</div></div>`;
+  return `<div class="field">${same}<p class="mute small rlabel">${recent.recent.length === 12 ? 'Your 12 most recent players' : 'Your recent players'}. Search below for anyone else.</p><div class="rchips">${recent.recent.map(u => `<button type="button" class="rchip ${s.pick[u.id] ? 'on' : ''}" aria-pressed="${!!s.pick[u.id]}" data-act="rpick" data-u="${u.id}">${esc(u.display_name)}</button>`).join('')}</div></div>`;
 }
 function durationHtml(s, base) {
   const custom = s.dur === 'custom';

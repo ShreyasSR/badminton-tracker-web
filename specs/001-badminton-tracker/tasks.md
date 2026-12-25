@@ -257,3 +257,6 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 ## Phase 42: Organisers and owner-controlled links
 - [x] T312 Rename to organiser / co-organiser (FR-160-FR-163)
 - [x] T313 Confirm and unlink, migration 47 (FR-165, FR-166)
+
+## Phase 43: New session header
+- [x] T314 FR-167, FR-168

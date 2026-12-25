@@ -25,7 +25,7 @@
   addEventListener('error', e => { const t = e.target; if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) { bootFailed = true; bootFail("Couldn't load the app. Check your connection."); } }, true);
   setTimeout(() => bootFail('This is taking too long. Check your connection.'), 15000);
 </script>
-<link rel="stylesheet" href="assets/style.css?v=202612251222">
+<link rel="stylesheet" href="assets/style.css?v=202612251242">
 </head>
 <body class="booting">
 <div id="boot" role="status"><i></i><p>Loading…</p><button type="button" onclick="location.reload()">Retry</button></div>
@@ -34,7 +34,7 @@
 <div id="view"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612251222"></script>
+<script src="assets/app.js?v=202612251242"></script>
 <script>
 let me = null, users = [], roles = [], uq = '';
 let sheet = null, invite = null, confirmDel = false, nameTouched = false;

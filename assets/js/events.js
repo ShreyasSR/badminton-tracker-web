@@ -9,6 +9,7 @@ $('nav').addEventListener('click', async e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   leaveSession();
   const again = tab === b.dataset.tab;   // tapping the open tab reloads it
+  if (b.dataset.tab === 'new' && tab !== 'new') G('__new').from = tab;
   tab = b.dataset.tab; armed = '';
   render();
   try {
@@ -414,6 +415,12 @@ $('view').addEventListener('click', async e => {
     try { me = await rpc('answer_link', {p_app: 'playo', p_accept: act === 'pyes'}); toast(act === 'pyes' ? 'Thanks, your Playo profile is confirmed.' : 'Unlinked.'); } catch (x) { toast(x.message); }
     render(); return;
   }
+  if (act === 'ncancel') {
+    const from = G('__new').from || 'live';
+    resetNew(); tab = from; render(); window.scrollTo(0, 0);
+    try { await refresh(); } catch (x) {}
+    render(); return;
+  }
   if (act === 'pimport') { await playoImport(); return; }
   if (act === 'popen') { tab = 'live'; await openSession(u); try { await refresh(); } catch (x) {} render(); return; }
   if (act === 'prefresh') { await playoRefresh(id); return; }
@@ -453,9 +460,9 @@ $('view').addEventListener('click', async e => {
       if (n.playo && !n.playo.game.existing) {
         try { await rpc('save_playo', {p_session_id: made.session.id, ...playoSaved(n.playo)}); made.session.playo = true; } catch (x) { toast('The session was created, but its Playo details were not saved.'); }
       }
-      Object.assign(n, {playo: null, purl: '', perr: '', dups: null, dupKey: ''});
+
       const wasPast = !!made.session.backdated;
-      Object.assign(n, {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
+      resetNew();
       tab = wasPast ? 'mine' : 'live';
       await refresh({changed: true});
       openId = null; await openSession(made.session.id);

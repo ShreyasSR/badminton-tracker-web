@@ -307,11 +307,11 @@ function renderNew() {
     <p class="hint">${hint}</p>`;
   const short = 2 - picked(s).length;
   const label = s.dups && short <= 0 ? 'Create anyway' : short > 0 ? `Add ${short === 2 ? '2 players' : '1 more player'} to start` : mode === 'later' ? 'Schedule session' : mode === 'past' ? 'Add past session' : 'Start session';
-  return `<div class="page">${playoImportHtml(s)}
+  return `<div class="page"><div class="shead"><button type="button" class="ibtn back" data-act="ncancel" aria-label="Back" title="Back">${ICON_BACK}</button><div class="grow"><h3 class="ttl">New session</h3></div></div>${playoImportHtml(s)}
     ${section('Details', {body: `<div class="sec-body">${details}</div>`})}
     ${section('Players', {body: `<div class="sec-body">${recentHtml(s)}${pickerHtml('__new')}</div>`})}
     <p class="err">${esc(s.err)}</p>${dupHtml(s)}
-    ${footer('', `<button class="pri ${short > 0 ? 'off' : ''}" aria-disabled="${short > 0}" type="button" data-act="create">${label}</button>`)}</div>`;
+    ${footer('<button type="button" class="sec" data-act="ncancel">Cancel</button>', `<button class="pri ${short > 0 ? 'off' : ''}" aria-disabled="${short > 0}" type="button" data-act="create">${label}</button>`)}</div>`;
 }
 function passcodeForm() {
   const pw = G('__pw');
@@ -388,6 +388,7 @@ function render() {
   document.body.classList.toggle('first-login', !!(me && me.must_change_passcode));
   $('title').textContent = {live: 'Badminton Tracker', mine: 'My sessions', new: 'New session', stats: me ? 'Stats' : 'Badminton Tracker', venues: me ? 'Venues and courts' : 'Log in'}[tab] || (me ? 'Account' : 'Log in');
   document.body.classList.toggle('in-session', inSession());
+  document.body.classList.toggle('on-new', tab === 'new');
   setTimeout(() => document.body.classList.toggle('sheet-open', !!document.querySelector('.sheet')), 0);
   // redrawing an open match form must not lose its place
   const scrolled = (document.querySelector('.sheet') || {}).scrollTop;
