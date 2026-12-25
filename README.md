@@ -45,7 +45,8 @@ Admins can record a result ("Anish Naveen 21, Shreyas Yeshwanth 10") in **Add ma
 - One-time setup (the Gemini key lives only as a Supabase secret, never in the repo or the page):
   ```bash
   supabase secrets set GEMINI_API_KEY=<your key> APP_PUBLISHABLE_KEY=<the publishable key from assets/app.js>
-  supabase functions deploy voice-match --no-verify-jwt
+  supabase functions deploy playo-import --no-verify-jwt --use-api
+supabase functions deploy voice-match --no-verify-jwt
   ```
   (`--no-verify-jwt` because the site uses a publishable key; the function checks the app's own session through the `voice_begin` RPC.)
 - Allowed sites: `https://shreyassr.github.io` by default; set the `ALLOWED_ORIGINS` secret (comma separated) to change it.

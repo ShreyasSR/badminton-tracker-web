@@ -156,3 +156,6 @@ UI diffs `snapshot[v]` against `snapshot[v-1]` for a readable summary and uses `
 
 ## External IDs
 `users.external_ids`, `venues.external_ids`, `courts.external_ids`: `jsonb not null default '{}'`, an object of app name to that app's ID (string), e.g. `{"playo": "438fa85a-…"}`. Unique per app and table (partial index on `external_ids->>'playo'`; add one per new app). `courts.venue_id` references `venues(id)` (cascade), so a court's ID is only meaningful within its venue.
+
+## session_organisers
+`session_organisers(session_id → sessions cascade, user_id → users cascade, added_by → users null, created_at)`, primary key `(session_id, user_id)`, RLS-locked. A trigger adds the creator on insert; another removes a non-creator who leaves `session_players`. The `own` scope of `role_permissions` means "has a row here".

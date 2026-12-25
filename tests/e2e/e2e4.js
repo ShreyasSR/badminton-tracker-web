@@ -135,7 +135,7 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   await openAdd(w, S1);
   assert(chipNames(C(w, S1)).length === 0, 'no chips before anyone checks in');
   assert(/No one is checked in yet/.test(txt(w, C(w, S1))), 'note: nobody checked in');
-  ok('before check-in, the match form lists nobody and says: "No one is checked in yet. An admin needs to check players in before a match can be created."');
+  ok('before check-in, the match form lists nobody and says: "No one is checked in yet. An organiser needs to check players in before a match can be created."');
   click(w, btn(w, 'Cancel', C(w, S1)));
   await until(w, () => C(w, S1).querySelector('.att-row'), 'attendance shown');
   { const r0 = C(w, S1).querySelector('.att-row'); assert(r0.querySelector('.att-id .who b') && r0.querySelector('.btns') && r0.querySelector('.att-id .mute'), 'attendance row is split into identity and buttons blocks'); assert(!C(w, S1).querySelector('.section .scroll'), 'no inner scroll area'); ok('attendance rows: name + status on one line, time below, buttons wrap on their own line (.att-id / .btns)'); }
@@ -147,8 +147,8 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   await openAdd(w, S1);
   assert(chipNames(C(w, S1)).join() === 'ZZ One,ZZ Two', 'only checked-in players listed: ' + chipNames(C(w, S1)));
   const note1 = C(w, S1).querySelector('.hint.small');
-  assert(/Only checked-in players are shown here\. An admin needs to check in the others\./.test(txt(w, C(w, S1))), 'light note shown');
-  ok('match form lists only the checked-in players (' + chipNames(C(w, S1)).join(', ') + ') with note: "Only checked-in players are shown here. An admin needs to check in the others."');
+  assert(/Only checked-in players are shown here\. An organiser needs to check in the others\./.test(txt(w, C(w, S1))), 'light note shown');
+  ok('match form lists only the checked-in players (' + chipNames(C(w, S1)).join(', ') + ') with note: "Only checked-in players are shown here. An organiser needs to check in the others."');
   click(w, btn(w, 'Cancel', C(w, S1)));
   click(w, btn(w, 'Check in all', C(w, S1))); await until(w, () => !btn(w, 'Check in all', C(w, S1)), 'all in');
   await openAdd(w, S1);
@@ -253,8 +253,8 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   assert(/played \d+ · fair/.test(C(w, S1).querySelector('.att-row').textContent), 'admin sees fair share in Attendance: ' + C(w, S1).querySelector('.att-row').textContent);
   assert(!C(w2, S1).querySelector('.att-row') && !/fair/.test(C(w2, S1).textContent) && !/fair/.test(C(wanon, S1).textContent), 'players and visitors do not see it');
   ok('standings have no admin columns; fair share sits in the admin-only Attendance section');
-  const ad = C(wanon, S1).querySelector('.admins');
-  assert(ad && /^Admins?: /.test(ad.textContent) && /ZZ Admin/.test(ad.textContent), 'public admins line');
+  const ad = C(wanon, S1).querySelector('.organisers');
+  assert(ad && /^(Co-o|O)rganisers?: /.test(ad.textContent) && /ZZ Admin/.test(ad.textContent), 'public admins line');
   const adminRow = [...C(wanon, S1).querySelectorAll('tr')].find(r => r.textContent.includes('ZZ Admin'));
   assert(adminRow && adminRow.querySelector('.gear'), 'gear next to the admin in the standings');
   const pRow = [...C(wanon, S1).querySelectorAll('tr')].find(r => r.textContent.includes('ZZ One'));
@@ -328,9 +328,9 @@ const pickTeams = (w, t, a, b) => { a.forEach(n => put(w, C(w, t), n, 'A')); b.f
   click(wr, one); assert(one.classList.contains('open'), 'tap expands to the full name');
   click(wr, one); assert(!one.classList.contains('open'), 'tap again collapses');
   ok('upcoming players are .pcard cards (3 in a .pgrid); a tap toggles the expanded full-name state');
-  const adm = cardsCup.querySelector('.admins');
-  assert(adm && [...adm.querySelectorAll('.adm-i')].every(i => i.textContent.trim().length > 0), 'every admin is its own item');
-  ok('admins line: one item per admin (' + adm.querySelectorAll('.adm-i').length + ' admins)');
+  const adm = cardsCup.querySelector('.organisers') || cardsCup.querySelector('.arow').parentElement;
+  assert(adm && [...adm.querySelectorAll('.org-i, .arow')].every(i => i.textContent.trim().length > 0), 'every admin is its own item');
+  ok('admins line: one item per admin (' + adm.querySelectorAll('.org-i, .arow').length + ' admins)');
   click(wr, btn(wr, 'Cancel session', cardsCup)); click(wr, btn(wr, 'Tap to confirm', C(wr, 'Cards Cup'))); await until(wr, () => !C(wr, 'Cards Cup').querySelector('[data-act=close]'), 'cleanup cup');
   click(wr, wr.document.querySelector('[data-tab=live]'));
   await until(wr, () => !wr.document.querySelector('#view').textContent.includes('Cards Cup'), 'cup off the list');

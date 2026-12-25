@@ -16,13 +16,13 @@ function addBlock(p) {
   const g = p.session, full = hasIds(p), isSuper = !!me && me.role === 'super_admin';
   if (g.is_upcoming) return `Matches can be added once the session starts (in ${startsIn(g.starts_at)}).`;
   if (!me || !can(me, 'add_matches')) return 'You don\'t have permission to add matches.';
-  if (!full || !(isSuper || g.created_by === me.id || p.players.some(x => x.user_id === me.id))) return 'Only players and admins of this session can add matches.';
+  if (!full || !(isSuper || isOrganiser(g) || p.players.some(x => x.user_id === me.id))) return 'Only players and organisers of this session can add matches.';
   if (!(g.is_live || isSuper)) return 'This session has ended, so matches can no longer be added.';
   return '';
 }
 function resetSessionUi(id) {
   if (vs && vs.gid === id) voiceReset();
-  if (ui[id]) Object.assign(ui[id], {mode: null, editMatch: null, manage: false, rn: false, rerr: '', attEdit: null, mfilter: null, fo: false, err: '', saved: null});
+  if (ui[id]) Object.assign(ui[id], {mode: null, editMatch: null, manage: false, rn: false, rerr: '', attEdit: null, playo: null, perr: '', mfilter: null, fo: false, err: '', saved: null});
 }
 // Forget the open session without moving through the browser history.
 function leaveSession() {
@@ -32,7 +32,7 @@ function leaveSession() {
 }
 async function openSessionAtt(id) {
   const p = sessionById(id);
-  if (p && isAdminOf(p) && !att[id]) { await loadAtt(id); if (openId === id && canRerender()) render(); }
+  if (p && isOrganiserOf(p) && !att[id]) { await loadAtt(id); if (openId === id && canRerender()) render(); }
 }
 async function openSession(id) {
   listY = window.scrollY || 0;

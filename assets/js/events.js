@@ -57,6 +57,11 @@ $('view').addEventListener('keydown', e => {
   }
 });
 $('view').addEventListener('change', e => {
+  if (e.target.dataset && e.target.dataset.org) {
+    const id = e.target.dataset.org, u = e.target.value;
+    if (u) run(id, () => rpc('set_session_organiser', {p_session_id: id, p_user_id: u, p_organiser: true}));
+    return;
+  }
   if (e.target.dataset && e.target.dataset.pref === 'preselect') { setPreselect(e.target.checked); return; }
   if (e.target.dataset && e.target.dataset.chk === 'open') {
     const sb = G(e.target.dataset.g);
@@ -403,6 +408,18 @@ $('view').addEventListener('click', async e => {
   }
   if (act === 'hclose') { s.ver = null; render(); return; }
 
+  if (act === 'orgrm') { if (!confirm2()) return; await run(id, () => rpc('set_session_organiser', {p_session_id: id, p_user_id: m, p_organiser: false})); return; }
+  if (act === 'pyes' || act === 'pno' || act === 'punlink') {
+    if (act === 'punlink' && !confirm2()) return;
+    try { me = await rpc('answer_link', {p_app: 'playo', p_accept: act === 'pyes'}); toast(act === 'pyes' ? 'Thanks, your Playo profile is confirmed.' : 'Unlinked.'); } catch (x) { toast(x.message); }
+    render(); return;
+  }
+  if (act === 'pimport') { await playoImport(); return; }
+  if (act === 'popen') { tab = 'live'; await openSession(u); try { await refresh(); } catch (x) {} render(); return; }
+  if (act === 'prefresh') { await playoRefresh(id); return; }
+  if (act === 'papply') { await playoApply(id); return; }
+  if (act === 'pnew') { try { await playoNewAccount(s.playo, u); if (id === '__new') s.pick[s.playo.links[u]] = true; s.perr = ''; } catch (x) { s.perr = x.message; } render(); return; }
+  if (act === 'pcopy') { const t = b.previousElementSibling; try { await navigator.clipboard.writeText(t.value); b.textContent = 'Copied'; } catch (x) { t.select(); b.textContent = 'Select and copy'; } return; }
   if (act === 'create') {
     const n = G('__new'), ids = Object.keys(n.pick).filter(k => n.pick[k]);
     if (ids.length < 2) { n.err = INPUT_FIELDS.players; render(); return; }
@@ -425,7 +442,18 @@ $('view').addEventListener('click', async e => {
     args.p_venue = n.venue;
     busy = true;
     try {
+      // warn once about a session at the same place and time; pressing again creates it anyway
+      const key = [n.venue, n.court, n.sched || n.past ? n.start : 'now', n.end].join('|').toLowerCase();
+      if (n.venue.trim() && n.dupKey !== key) {
+        const dups = await rpc('find_overlaps', {p_venue: n.venue, p_court: n.court, p_starts_at: args.p_starts_at || null, p_ends_at: args.p_ends_at});
+        n.dupKey = key;
+        if (dups.length) { n.dups = dups; busy = false; render(); return; }
+      }
       const made = await rpc('create_session', args);
+      if (n.playo && !n.playo.game.existing) {
+        try { await rpc('save_playo', {p_session_id: made.session.id, ...playoSaved(n.playo)}); made.session.playo = true; } catch (x) { toast('The session was created, but its Playo details were not saved.'); }
+      }
+      Object.assign(n, {playo: null, purl: '', perr: '', dups: null, dupKey: ''});
       const wasPast = !!made.session.backdated;
       Object.assign(n, {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', err: '', sched: false, past: false, start: '', end: '', endTouched: false});
       tab = wasPast ? 'mine' : 'live';
@@ -441,7 +469,7 @@ function canRerender() {
   if (tab !== 'live' && tab !== 'mine' && tab !== 'stats') return false;
   const a = document.activeElement;
   if (a && ['INPUT', 'SELECT', 'TEXTAREA'].includes(a.tagName)) return false;
-  return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit' || s.fo || s.attEdit || s.rn);
+  return !Object.values(ui).some(s => s.mode === 'match' || s.mode === 'edit' || s.mode === 'playo' || s.fo || s.attEdit || s.rn);
 }
 async function poll() {
   if (document.hidden || busy || (tab !== 'live' && tab !== 'mine' && tab !== 'stats')) return;

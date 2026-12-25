@@ -37,13 +37,35 @@ const localInput = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.g
 const sessionById = id => [...live, ...(solo ? [solo] : []), ...mineList].find(p => p.session.id === id);
 const hasIds = p => p.players.length > 0 && 'user_id' in p.players[0];
 const pkey = x => x.user_id || x.name;
-const GEAR = '<span class="gear admin-tag">Admin</span>';
-const adminKeys = g => new Set((g.admins || []).map(a => a.user_id || a.name));
-const mark = (x, g) => adminKeys(g).has(pkey(x)) ? GEAR + ' ' : '';
-const adminsHtml = g => (g.admins && g.admins.length) ? `<div class="admins mute small">${g.admins.length > 1 ? 'Admins' : 'Admin'}: ${g.admins.map(a => `<span class="adm-i" title="${a.owner ? 'Session owner' : 'Admin'}">${esc(a.name)}</span>`).join('')}</div>` : '';
+// Each session has an organiser (who created it) and any co-organisers.
+const orgTag = o => `<span class="gear org-tag">${o.owner ? 'Organiser' : 'Co-organiser'}</span>`;
+const orgKey = o => o.user_id || o.name;
+const mark = (x, g) => { const o = (g.organisers || []).find(o => orgKey(o) === pkey(x)); return o ? orgTag(o) + ' ' : ''; };
+function organisersHtml(g) {
+  const all = g.organisers || [];
+  const line = (list, one, many) => list.length ? `<span class="org-i">${list.length > 1 ? many : one}: ${list.map(o => esc(o.name)).join(', ')}</span>` : '';
+  return all.length ? `<div class="organisers mute small">${line(all.filter(o => o.owner), 'Organiser', 'Organisers')}${line(all.filter(o => !o.owner), 'Co-organiser', 'Co-organisers')}</div>` : '';
+}
 const dur = t => { const m = Math.max(0, Math.round((new Date(t) - Date.now()) / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const hm = sec => { const m = Math.round((sec || 0) / 60); return `${Math.floor(m / 60)}:${pad2(m % 60)}`; };
-const isAdminOf = p => !!me && hasIds(p) && (me.role === 'super_admin' || p.session.created_by === me.id);
+// Rights over a session come from its organisers (the super admin runs the platform).
+const isOrganiser = g => !!me && (g.organisers || []).some(o => o.user_id === me.id);
+const isOrganiserOf = p => !!me && hasIds(p) && (me.role === 'super_admin' || isOrganiser(p.session));
+// The organiser adds co-organisers; once the organiser has stepped down, any co-organiser may.
+function organisersSection(p) {
+  const g = p.session, all = g.organisers || [], isSuper = me.role === 'super_admin', mine = isOrganiser(g);
+  const creator = mine && g.created_by === me.id;
+  const canAdd = isSuper || creator || (mine && !all.some(o => o.owner));
+  const rows = all.map(o => {
+    const self = o.user_id === me.id, key = 'orgrm:' + o.user_id;
+    const may = all.length > 1 && (isSuper || self || creator);
+    return `<div class="arow"><span class="grow">${esc(o.name)}${self ? ' <span class="you">You</span>' : ''}<span class="mute small arole">${o.owner ? 'Organiser' : 'Co-organiser'}</span></span>${may ? `<button type="button" class="ghost ${armed === key ? 'danger' : ''}" data-act="orgrm" data-g="${g.id}" data-m="${o.user_id}" aria-label="${self ? 'Step down' : 'Remove ' + esc(o.name)}">${armed === key ? 'Tap to confirm' : self ? 'Step down' : 'Remove'}</button>` : ''}</div>`;
+  }).join('');
+  const others = p.players.filter(x => x.user_id && !all.some(o => o.user_id === x.user_id));
+  const add = canAdd && others.length ? `<select data-org="${g.id}" aria-label="Add a co-organiser"><option value="">Add a co-organiser…</option>${others.map(x => `<option value="${x.user_id}">${esc(x.name)}</option>`).join('')}</select>` : '';
+  const why = all.length < 2 && mine ? '<p class="hint small">To step down, first add a co-organiser.</p>' : '';
+  return section('Organisers', {count: all.length, body: `<div class="sec-body">${rows}${add}${why}</div>`});
+}
 const reachedEnd = (a, b) => Math.max(a, b) >= 30 || (Math.max(a, b) >= 21 && Math.abs(a - b) >= 2);
 const canComplete = m => reachedEnd(m.score_a, m.score_b);
 const sameRecord = (a, b) => a.played === b.played && a.won === b.won && (a.drawn || 0) === (b.drawn || 0) && a.diff === b.diff;
@@ -103,7 +125,7 @@ async function fetchScreen({changed = false, force = false, att: withAtt = true}
   }
   if (me && withAtt) {
     const open = openId && sessionById(openId);
-    if (open && isAdminOf(open)) await loadAtt(openId);
+    if (open && isOrganiserOf(open)) await loadAtt(openId);
     Object.keys(att).forEach(k => { if (k !== openId) delete att[k]; });
     const na = JSON.stringify(att, (k, v) => k === 'as_of' ? undefined : v);
     if (na !== sigAtt) { sigAtt = na; dirty = true; }
@@ -123,7 +145,7 @@ async function applySession(p) {
   const id = p.session.id, swap = list => list.map(x => x.session.id === id ? p : x);
   live = swap(live); if (solo && solo.session.id === id) solo = p; mineList = swap(mineList); sigLive = JSON.stringify(live); sigMine = JSON.stringify(mineList);
   statsAt = 0;
-  if (id === openId && isAdminOf(p)) await loadAtt(id);
+  if (id === openId && isOrganiserOf(p)) await loadAtt(id);
   lastOk = new Date();
 }
 async function loadAtt(id) {

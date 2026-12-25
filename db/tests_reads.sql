@@ -63,7 +63,7 @@ begin
   assert not (r->0->'players'->0 ? 'user_id'), 'non-participant gets public live payload';
   assert pg_temp.fails('select public.get_live_sessions(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'bad token rejected';
   assert jsonb_array_length(public.list_players(t_a)) >= 6, 'admin can list players';
-  assert pg_temp.fails(format('select public.list_players(%L)', t_1), 'forbidden'), 'player cannot list players';
+  assert jsonb_array_length(public.list_players(t_1)) > 0 and pg_temp.fails('select public.list_players(''bogus-bogus-bogus-bogus'')', 'unauthenticated'), 'players list players to create sessions';
 
   -- my_sessions -----------------------------------------------------------------
   assert jsonb_array_length(public.my_sessions(t_1)) = 2, 'participant sees own finished sessions (running ones are on Live)';

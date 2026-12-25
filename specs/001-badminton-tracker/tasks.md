@@ -242,9 +242,18 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T309 `external_ids` columns (FR-159), existing venue and players filled from a Playo game
 
 ## Phase 39b: Open session creation
-- [ ] T304 Player permissions for own sessions (FR-152)
-- [ ] T305 Overlap warning (FR-153)
+- [x] T304 Player permissions for own sessions (FR-152)
+- [x] T305 Overlap warning (FR-153)
 ## Phase 40: Import from Playo
-- [ ] T306 Server function reading a game link (FR-154, FR-155)
-- [ ] T307 Playo IDs for users and venues, import screen, new accounts (FR-154, FR-156, FR-157)
-- [ ] T308 Refresh from Playo (FR-158)
+- [x] T306 Server function reading a game link (FR-154, FR-155)
+- [x] T307 Playo IDs for users and venues, import screen, new accounts (FR-154, FR-156, FR-157)
+- [x] T308 Refresh from Playo (FR-158)
+- [x] Released: migrations 44-47 and playo-import
+
+## Phase 41: Session admins
+- [x] T310 FR-160-FR-163, migration 46
+- [x] T311 FR-164 clash message
+
+## Phase 42: Organisers and owner-controlled links
+- [x] T312 Rename to organiser / co-organiser (FR-160-FR-163)
+- [x] T313 Confirm and unlink, migration 47 (FR-165, FR-166)

@@ -215,7 +215,7 @@ td.adm,th.adm{background:rgba(255,255,255,.03)}
 .hint.small{font-size:12px;margin:8px 12px}
 
 .gear{vertical-align:-3px;margin-right:5px;flex:none}
-.admins{margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 0}
+.organisers{margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 0}
 .st.ns{background:rgba(243,114,127,.18);color:var(--bad)}
 .chip .gear{vertical-align:-3px}
 
@@ -245,9 +245,9 @@ td.adm,th.adm{background:rgba(255,255,255,.03)}
 .pcard .lock{flex:none}
 .pgrid .chip{min-width:0;display:flex;align-items:center;gap:6px;border-radius:12px;padding:10px 12px;text-align:left;font-weight:700}
 .pgrid.sel{margin-top:12px}
-.admins{gap:4px 14px}
-.adm-i{display:inline-flex;align-items:center;white-space:nowrap}
-.admins .gear{margin-right:4px}
+.organisers{gap:4px 14px}
+.org-i{display:inline-flex;align-items:center;white-space:nowrap}
+.organisers .gear{margin-right:4px}
 
 /* Empty message lines take no space */
 .err:empty,.ok:empty{display:none}
@@ -649,8 +649,8 @@ main{padding-bottom:calc(128px + env(safe-area-inset-bottom))}
 .trend span{max-width:none}
 
 /* ---------- Admin label, ended sessions, grouped lists ---------- */
-.gear.admin-tag{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line2);border-radius:4px;padding:1px 4px;vertical-align:middle}
-.card:not(.managing) .gear.admin-tag{display:none}
+.gear.org-tag{display:inline-block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--mute);box-shadow:inset 0 0 0 1px var(--line2);border-radius:4px;padding:1px 4px;vertical-align:middle}
+.card:not(.managing) .gear.org-tag{display:none}
 .card.managing div.nm{display:none}
 .delzone{margin-top:24px}
 body.first-login #nav{display:none}
@@ -723,3 +723,24 @@ body.logging-in main > h1{display:none}
 .peek .ghost{position:absolute;right:6px;top:50%;transform:translateY(-50%)}
 .forgot{text-align:center;margin:16px 0}
 input::-ms-reveal,input::-ms-clear{display:none}
+
+/* ---------- Import from Playo, duplicate warning ---------- */
+.sec-body .row input[data-in=purl]{flex:1;min-width:0}
+.sec-body .form-err:empty{display:none}
+.prow{display:flex;flex-direction:column;gap:6px;padding:10px 0;border-top:1px solid var(--bd)}
+.pwho select{flex:1;min-width:0}
+.pwho button{flex:none}
+.pinvite{width:100%;background:var(--surface2);color:var(--ink);border:1px solid var(--bd);border-radius:8px;padding:10px;font:13px/1.4 inherit;font-family:inherit;resize:none}
+.dups{border:1px solid var(--b);border-radius:10px;padding:10px 14px;margin:12px 0}
+.dups .row{justify-content:space-between;gap:10px;margin:8px 0}
+.dups .grow{flex:1;min-width:0}
+
+/* ---------- Session organisers ---------- */
+.arow{display:flex;align-items:center;gap:8px;min-height:44px;border-bottom:1px solid var(--bd)}
+.arow .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.arow + select{width:100%;margin-top:10px}
+.arole{display:block}
+
+/* ---------- Confirm a linked profile ---------- */
+.pask{border:1px solid var(--b);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.pask p{margin:0 0 10px}

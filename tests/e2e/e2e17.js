@@ -129,9 +129,9 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   // manage mode
   const shown = el => { for (let e = el; e && e !== c(); e = e.parentElement) if (e.classList.contains('mg') && !c().classList.contains('managing')) return false; return !!el; };
   const has = a => shown(c().querySelector(`[data-act=${a}]`));
-  assert(w.document.querySelector('#nav [data-add]:not(.off)') && has('manage') && !has('edit') && !has('close') && !has('hist') && !has('rn_open') && !shown(c().querySelector('.admins')), 'play view hides management');
+  assert(w.document.querySelector('#nav [data-add]:not(.off)') && has('manage') && !has('edit') && !has('close') && !has('hist') && !has('rn_open') && !shown(c().querySelector('.organisers, .arow')), 'play view hides management');
   click(w, c().querySelector('[data-act=manage]'));
-  assert(has('edit') && has('close') && has('hist') && has('rn_open') && shown(c().querySelector('.admins')) && c().querySelector('[data-act=manage]').textContent === 'Done', 'manage view');
+  assert(has('edit') && has('close') && has('hist') && has('rn_open') && shown(c().querySelector('.organisers, .arow')) && c().querySelector('[data-act=manage]').textContent === 'Done', 'manage view');
   ok('Manage reveals edit, rename, close, history and admins; "Done" hides them');
   click(w, c().querySelector('[data-act=manage]')); assert(!has('edit'), 'done');
 

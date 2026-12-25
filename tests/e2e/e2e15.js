@@ -112,7 +112,7 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   click(w, btn(w, 'Start session')); await until(w, () => all(w).querySelector('[data-card]'), 'created');
   const c = () => enter(w, x => x.querySelector('h3 .ttl-t') && x.querySelector('h3 .ttl-t').textContent === 'Badminton S15');
   const q = s => c().querySelector(s), qa = s => [...c().querySelectorAll(s)];
-  const order = () => qa(':scope > .section > .sec-head h2, :scope > .mg > .section > .sec-head h2, :scope > .nm > .section > .sec-head h2').map(h => h.textContent.split(' ')[0].replace(/[0-9\/]+.*$/, '').trim());
+  const order = () => qa(':scope > .section > .sec-head h2, :scope > .mg > .section > .sec-head h2, :scope > .nm > .section > .sec-head h2').map(h => h.textContent.split(' ')[0].replace(/[0-9\/]+.*$/, '').trim()).filter(n => !n.startsWith('Organisers'));
   await until(w, () => btn(w, 'Check in all', c()), 'att');
   assert([...qa('button')].some(b => b.textContent === 'Check in players') && q('.mg .att-row'), 'attendance is under Manage, with a shortcut before the first match');
   assert(!q('.res-top') && !q('.res-me') && !q('.faces'), 'no result yet, no avatars on the session screen');
@@ -126,8 +126,8 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   ok('session page order: attendance (under Manage), standings, matches');
   assert(/^You 3–1 · \+6 pts$/.test(txt(w, q('.res-me'))) && !q('.res-top') && !q('.counts'), 'own result only: ' + txt(w, q('.res-me')));
   ok('session screen shows only "' + txt(w, q('.res-me')).trim() + '" above the standings');
-  assert(q('.admins'), 'admins line inside the opened card');
-  click(w, w.document.querySelector('[data-tab=live]')); { const sum = all(w).querySelector('[data-card].sum'); assert(!sum.querySelector('.admins') && sum.querySelector('.res-me') && sum.querySelectorAll('.faces span').length === 4 && sum.querySelector('.faces span').className === 'me' && new Set([...sum.querySelectorAll('.faces span')].map(x => x.className)).size === 4 && [...sum.querySelectorAll('.faces span')].every(x => /^[A-Z][A-Za-z]$/.test(x.textContent)) && new Set([...sum.querySelectorAll('.faces span')].map(x => x.textContent)).size === 4 && /Leading: ZZ One · 4–0/.test(sum.textContent) && !sum.textContent.includes('🏆') && sum.querySelector('[data-act=cardadd]'), 'list card: ' + sum.textContent); }
+  assert(q('.organisers, .arow'), 'admins inside the opened card');
+  click(w, w.document.querySelector('[data-tab=live]')); { const sum = all(w).querySelector('[data-card].sum'); assert(!sum.querySelector('.organisers') && sum.querySelector('.res-me') && sum.querySelectorAll('.faces span').length === 4 && sum.querySelector('.faces span').className === 'me' && new Set([...sum.querySelectorAll('.faces span')].map(x => x.className)).size === 4 && [...sum.querySelectorAll('.faces span')].every(x => /^[A-Z][A-Za-z]$/.test(x.textContent)) && new Set([...sum.querySelectorAll('.faces span')].map(x => x.textContent)).size === 4 && /Leading: ZZ One · 4–0/.test(sum.textContent) && !sum.textContent.includes('🏆') && sum.querySelector('[data-act=cardadd]'), 'list card: ' + sum.textContent); }
   ok('list card: result and initials, no admins line');
 
   assert(w.document.querySelector('[data-tab=stats] svg') && w.document.querySelector('[data-tab=stats]').textContent.trim() === 'Stats', 'graph icon with a label');

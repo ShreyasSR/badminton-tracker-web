@@ -144,7 +144,7 @@ function attendanceSection(p, s, a, canEdit) {
     const row = `<div class="att-row"><div class="att-id"><div class="who"><b>${mark(x, g)}${esc(x.name)}</b>${st}</div><div class="mute small">${hm(x.present_seconds)} present${x.batches.length > 1 ? ` · ${x.batches.length} batches` : ''} · played ${x.played}${x.fair_share === null ? '' : ` · fair ${x.fair_share.toFixed(1)} <span class="${x.diff < -0.05 ? 'neg' : x.diff > 0.05 ? 'pos' : ''}">(${x.diff > 0 ? '+' : ''}${x.diff.toFixed(1)})</span>`}</div></div><div class="btns">${ns}${edit}${btn}</div></div>`;
     return row + (s.attEdit && s.attEdit.uid === x.user_id ? attEditor(g.id, s.attEdit) : '');
   }).join('');
-  return section('Attendance', {count: a.ended ? `${a.players.filter(x => x.present_seconds > 0).length} attended` : `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush">${rows}<p class="hint small">Admin only. Fair = completed matches × time present ÷ session time; the bracket is played minus fair. ${a.ended ? (g.ended_at ? `The session was closed at ${fmtT(g.ended_at)}, and everyone was checked out then.` : 'The session has ended: everyone was checked out automatically at the end time.') : 'The switch starts and stops each player’s timer. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
+  return section('Attendance', {count: a.ended ? `${a.players.filter(x => x.present_seconds > 0).length} attended` : `${here}/${a.players.length} here`, extra, body: s.attOpen ? `<div class="sec-body flush">${rows}<p class="hint small">Organisers only. Fair = completed matches × time present ÷ session time; the bracket is played minus fair. ${a.ended ? (g.ended_at ? `The session was closed at ${fmtT(g.ended_at)}, and everyone was checked out then.` : 'The session has ended: everyone was checked out automatically at the end time.') : 'The switch starts and stops each player’s timer. Everyone is checked out automatically when the session ends. Late arrivals and breaks are separate batches.'}</p></div>` : ''});
 }
 
 function histText(h) {
@@ -158,6 +158,8 @@ function histText(h) {
     case 'match_edited': return 'Edited match';
     case 'match_deleted': return 'Deleted match';
     case 'session_closed': return c.after && c.after.auto ? 'Closed automatically, 1 hour after the end' : 'Closed the session';
+    case 'organiser_added': return `Made ${c.organiser} a co-organiser`;
+    case 'organiser_removed': return `Removed ${c.organiser} as organiser`;
     case 'session_reopened': return 'Reopened the session';
     default: return h.action;
   }
@@ -205,7 +207,7 @@ function historyPanel(p, s) {
 function card(p, detail = false) {
   const g = p.session, s = G(g.id), full = hasIds(p);
   const isSuper = !!me && me.role === 'super_admin';
-  const isOwner = !!me && full && g.created_by === me.id;
+  const isOwner = full && isOrganiser(g);
   const isPart = !!me && full && p.players.some(x => x.user_id === me.id);
   const upcoming = !!g.is_upcoming;
   const open = g.is_live || (isSuper && !upcoming);
@@ -215,7 +217,7 @@ function card(p, detail = false) {
   const canManage = !!me && full && (g.is_live || upcoming || isSuper) && (isOwner || isSuper);
   const canHist = !!me && full && (isPart || isOwner || isSuper);
   const canScore = !!me && full && open && (isPart || isOwner || isSuper) && can(me, 'score_matches');
-  const adminOf = isAdminOf(p);
+  const adminOf = isOrganiserOf(p);
   const canRename = !!me && full && (isSuper || (isOwner && g.status === 'open' && (g.is_live || upcoming)));
   const canChange = canManage || canEditM || canDelM || canHist || adminOf;
   const badge = g.backdated && g.is_live ? `<span class="badge warn">Past session · closes in ${dur(g.expires_at)}</span>` : g.in_grace ? `<span class="badge warn">Ended · entries close in ${dur(g.expires_at)}</span>` : g.is_live ? `<span class="badge live"><span class="live-dot"></span>${detail ? 'Live · ' : ''}${left(g.ends_at)}</span>` :
@@ -238,13 +240,15 @@ function card(p, detail = false) {
     const row = (act, icon, label, cls = '') => `<button type="button" class="mrow ${cls}" data-act="${act}" data-g="${g.id}">${icon}<span>${label}</span></button>`;
     const items = [], danger = [];
     if (canManage && g.status === 'open' && s.mode !== 'edit') items.push(row('edit', ICON_EDIT, 'Edit session'));
+    if (canManage && g.status === 'open' && g.playo && s.mode !== 'playo') items.push(row('prefresh', ICON_REPEAT, 'Refresh from Playo'));
     if (canHist) items.push(row('hist', ICON_HISTORY, s.mode === 'history' && !s.mfilter ? 'Hide change log' : 'Change log'));
     if (isSuper && (g.status === 'closed' || (!g.is_live && !upcoming))) items.push(row('reopen', ICON_REPEAT, armed === 'reopen:' + g.id ? 'Tap to confirm' : 'Reopen'));
     if (canManage && g.status === 'open') danger.push(row('close', ICON_CLOSE, armed === 'close:' + g.id ? 'Tap to confirm' : (upcoming ? 'Cancel session' : 'Close session'), 'danger'));
     const list = [items, danger].filter(x => x.length).map(x => `<div class="mlist">${x.join('')}</div>`).join('');
-    h += `<div class="mg mpanel">${list}${adminsHtml(g)}</div>`;
+    h += `<div class="mg mpanel">${list}${full && isOrganiserOf(p) ? organisersSection(p) : organisersHtml(g)}</div>`;
     if (s.mode === 'match') h += matchForm(p, s);
     if (s.mode === 'edit') h += editPanel(p, s);
+    if (s.mode === 'playo' && canManage) h += playoPanel(p, s);
     if (s.mode === 'history') h += historyPanel(p, s);
     if (upcoming) {
       h += section('Players', {count: p.players.length, body: `<div class="sec-body"><div class="pgrid">${p.players.map(x => `<div class="pcard" title="${esc(x.name)}">${mark(x, g)}<span class="pt"><span class="rn">${esc(x.name)}</span></span>${isMe(x) ? '<span class="you">You</span>' : ''}</div>`).join('')}</div>
@@ -273,8 +277,8 @@ function renderSession() {
 function renderLive() {
   const now = live.filter(p => p.session.is_live && !p.session.backdated);
   const soon = live.filter(p => p.session.is_upcoming).sort((a, b) => new Date(a.session.starts_at) - new Date(b.session.starts_at));
-  if (!now.length && !soon.length) return '<div class="empty"><b>No live sessions right now</b>Sessions appear here while they run and for 30 minutes after they end.</div>';
-  return (now.length ? `<h2 class="group-title">Live now</h2>${now.map(p => card(p)).join('')}` : '') +
+  if (!now.length && !soon.length) return playoAsk() + '<div class="empty"><b>No live sessions right now</b>Sessions appear here while they run and for 30 minutes after they end.</div>';
+  return playoAsk() + (now.length ? `<h2 class="group-title">Live now</h2>${now.map(p => card(p)).join('')}` : '') +
     (soon.length ? `<h2 class="group-title">Upcoming</h2>${soon.map(p => card(p)).join('')}` : '');
 }
 function renderMine() {
@@ -302,11 +306,11 @@ function renderNew() {
     ${durationHtml(s, base)}
     <p class="hint">${hint}</p>`;
   const short = 2 - picked(s).length;
-  const label = short > 0 ? `Add ${short === 2 ? '2 players' : '1 more player'} to start` : mode === 'later' ? 'Schedule session' : mode === 'past' ? 'Add past session' : 'Start session';
-  return `<div class="page">
+  const label = s.dups && short <= 0 ? 'Create anyway' : short > 0 ? `Add ${short === 2 ? '2 players' : '1 more player'} to start` : mode === 'later' ? 'Schedule session' : mode === 'past' ? 'Add past session' : 'Start session';
+  return `<div class="page">${playoImportHtml(s)}
     ${section('Details', {body: `<div class="sec-body">${details}</div>`})}
     ${section('Players', {body: `<div class="sec-body">${recentHtml(s)}${pickerHtml('__new')}</div>`})}
-    <p class="err">${esc(s.err)}</p>
+    <p class="err">${esc(s.err)}</p>${dupHtml(s)}
     ${footer('', `<button class="pri ${short > 0 ? 'off' : ''}" aria-disabled="${short > 0}" type="button" data-act="create">${label}</button>`)}</div>`;
 }
 function passcodeForm() {
@@ -355,11 +359,12 @@ function renderAccount() {
     const usersIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-3.3 0-6 1.8-6 4v2h12v-2c0-2.2-2.7-4-6-4zm8-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-.6 0-1.200.1-1.700.2 1.100.9 1.700 2 1.700 3.300V19h5v-2c0-2-2.200-4-5-4z"/></svg>';
     const row = (tag, attrs, icon, title, sub, end = '<span class="chev">›</span>') => `<${tag} class="menu-row" ${attrs}>${icon ? `<span class="mi">${icon}</span>` : ''}<span class="mt"><b>${title}</b>${sub ? `<span class="mute small">${sub}</span>` : ''}</span>${end}</${tag}>`;
     const on = preselectOn();
-    return `<div class="page"><div class="group">
+    return `<div class="page">${playoAsk()}<div class="group">
       <div class="menu-row profile"><span class="mt"><b>${esc(me.display_name)}</b><span class="mute small">@${esc(me.username)} · ${esc(me.role.replace('_', ' '))}</span></span></div>
       ${canUsers ? row('a', 'href="admin.html"', usersIcon, 'Manage users', me.role === 'super_admin' ? 'Add, edit, deactivate and delete users' : 'Add and update players') : ''}
       ${can(me, 'manage_venues') ? row('button', 'type="button" data-act="venues"', ICON_PIN, 'Venues and courts', 'Locations, courts and court types') : ''}
       ${row('button', `type="button" role="switch" aria-checked="${on}" data-act="prefpre"`, '', 'Pre-select last line-up', 'In a new match', `<span class="switch ${on ? 'on' : ''}" aria-hidden="true"><i></i></span>`)}
+      ${playoRow()}
       ${row('button', `type="button" data-act="pwopen" aria-expanded="${!!G('__pw').open}"`, '', 'Change passcode', '')}
       ${G('__pw').open ? passcodeForm() : ''}</div>
       <div class="form-actions"><button class="sec" type="button" data-act="logout">Log out</button></div></div>`;

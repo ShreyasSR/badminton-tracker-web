@@ -114,7 +114,7 @@ function matchForm(p, s) {
   const {parts, A, B} = teamsOf(p, s);
   const notAll = p.players.some(x => x.user_id && !parts.includes(x));
   const note = g.backdated ? 'Past session: every participant is listed.' : ended ? `The session has ended. Players who attended are shown.${g.in_grace ? ' Matches can be added until ' + fmtT(g.expires_at) + '.' : ''}`
-    : !parts.length ? 'No one is checked in yet. An admin needs to check players in (under Manage) before a match can be created.' : notAll ? 'Only checked-in players are shown here. An admin needs to check in the others.' : '';
+    : !parts.length ? 'No one is checked in yet. An organiser needs to check players in (under Manage) before a match can be created.' : notAll ? 'Only checked-in players are shown here. An organiser needs to check in the others.' : '';
   const seg = ['completed', 'live', 'scheduled'].map(k => `<button type="button" class="${s.mstatus === k ? 'on' : ''}" data-act="mstatus" data-g="${id}" data-s="${k}">${k === 'scheduled' ? 'Schedule' : k[0].toUpperCase() + k.slice(1)}</button>`).join('');
 
   const mine = vs && vs.gid === id ? vs : null, vbusy = !!mine && mine.phase === 'busy';
@@ -135,7 +135,7 @@ function matchForm(p, s) {
   const cards = !quad ? '' : `<div class="pairs" ${none ? '' : 'hidden'}>${pairings(parts).map(([x, y], i) => `<button type="button" class="pairc ${current === lineKey(x, y) ? 'on' : ''}" data-act="mpair" data-g="${id}" data-n="${i}">
       <span>${esc(names(x))}</span><em>vs</em><span>${esc(names(y))}</span></button>`).join('')}</div>
     <button type="button" class="ghost act" data-act="mchips" data-g="${id}" ${none ? '' : 'hidden'}>${s.chips ? 'Hide player list' : 'Choose manually'}</button>`;
-  const am = isAdminOf(p) && att[id] ? new Map(att[id].players.map(x => [x.user_id, x])) : null;
+  const am = isOrganiserOf(p) && att[id] ? new Map(att[id].players.map(x => [x.user_id, x])) : null;
   const due = x => am && am.get(x.user_id) && am.get(x.user_id).diff !== null && am.get(x.user_id).diff <= -0.5 ? '<span class="due">due</span>' : '';
   // Selected players leave the list and sit in their team's box.
   const pool = parts.filter(x => !s.sel[x.user_id]);

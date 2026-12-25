@@ -110,3 +110,11 @@ Venues (2026-12-23): `create_session` and `update_session` take `p_venue` (name;
 
 ## Seed
 `seed_super_admin.sql`, run manually in the Supabase SQL editor. It contains a `CHANGE_ME` placeholder for the username and passcode, and is never committed with real values.
+
+## Open sessions and Playo import
+- `find_overlaps(p_token, p_venue, p_court, p_starts_at, p_ends_at)` → `[{id, starts_at, ends_at, venue, court, created_by_name, can_open}]`. Needs `add_sessions`.
+- `playo_resolve(p_token, p_game, p_session_id)` → with neither: permission check; with a game: the game plus `user_id` per player, `our_venue`, `our_court`, `existing`; with a session: also `current` and `left`, or `{game}` when no game is given. Needs `add_sessions`, or `edit_sessions` on the session.
+- `save_playo(p_token, p_session_id, p_game, p_links)` fills empty `external_ids`, venue location and court type. Needs `edit_sessions` on the session; links only players in it.
+- Function `playo-import`: POST `{token, url}` or `{token, session_id}` → `{ok, game}` or `{ok: false, code, message}`.
+- `set_session_organiser(p_token, p_session_id, p_user_id, p_organiser)` → session. Errors: `forbidden`, `invalid_input` (not a player), `last_organiser`. Rules: FR-161, FR-162.
+- `answer_link(p_token, p_app, p_accept)` → own user (with `playo: {id, confirmed}` or null). `unlink_user_link(p_token, p_user_id, p_app)` (super admin) → user. `playo_resolve` players also carry `unconfirmed` and `rejected_by`.

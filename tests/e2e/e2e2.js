@@ -211,8 +211,8 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   await login(w4, 'zz_ui_admin');
   click(w4, btnStarts(w4, 'New session'));
   await until(w4, () => all(w4).querySelector('[data-in=q]'), 'admin new session');
-  assert(!all(w4).querySelector('[data-act=wmode]'), 'plain admin has no schedule option');
-  ok('plain admin does not see the schedule option');
+  assert(all(w4).querySelector('[data-w=later]') && !all(w4).querySelector('[data-w=past]'), 'admin can schedule, not add past sessions');
+  ok('an admin can schedule, but not add past sessions');
   setv(w3, all(w3).querySelector('[data-in=title]'), 'Scheduled Cup');
   click(w3, all(w3).querySelector('[data-act=wmode][data-w=later]'));
   await until(w3, () => all(w3).querySelector('[data-in=start]'), 'start picker');
@@ -342,8 +342,8 @@ const addMatch = async (w, _c, a, b, sa, sb) => {
   const roles3 = [...all(w3).querySelectorAll('.newuser select option')].map(o => o.value);
   assert(roles3.length === 3, 'super admin picks from all roles: ' + roles3);
   ok('super admin role choices: ' + roles3.join(', '));
-  // players cannot see the option (no add_users): player has no New session tab at all
-  assert(!btnStarts(w2, 'New session'), 'player has no New session tab');
+  // players may create sessions, but not accounts
+  assert(btnStarts(w2, 'New session'), 'players can create sessions too');
 
   // admin.html as an admin: no delete, only Player role, no roles card
   const wp = await load('admin.html');

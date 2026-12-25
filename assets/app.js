@@ -10,6 +10,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const ERRORS = {
   unauthenticated: 'You have been logged out. Please log in again.',
   forbidden: 'You are not allowed to do that.',
+  last_organiser: 'A session needs at least one organiser. Add a co-organiser first.',
   not_found: 'Not found.',
   username_taken: 'That username is already taken.',
   last_super_admin: 'There must always be at least one active super admin.',

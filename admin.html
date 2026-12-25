@@ -25,7 +25,7 @@
   addEventListener('error', e => { const t = e.target; if (t && (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && t.rel === 'stylesheet'))) { bootFailed = true; bootFail("Couldn't load the app. Check your connection."); } }, true);
   setTimeout(() => bootFail('This is taking too long. Check your connection.'), 15000);
 </script>
-<link rel="stylesheet" href="assets/style.css?v=202612251127">
+<link rel="stylesheet" href="assets/style.css?v=202612251222">
 </head>
 <body class="booting">
 <div id="boot" role="status"><i></i><p>Loading…</p><button type="button" onclick="location.reload()">Retry</button></div>
@@ -34,7 +34,7 @@
 <div id="view"></div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=202612251127"></script>
+<script src="assets/app.js?v=202612251222"></script>
 <script>
 let me = null, users = [], roles = [], uq = '';
 let sheet = null, invite = null, confirmDel = false, nameTouched = false;
@@ -120,6 +120,7 @@ function personPage(u) {
     <div class="group">
       ${self ? '' : `<button type="button" class="gbtn" id="active"><b>${u.active ? 'Deactivate' : 'Reactivate'}</b><span class="mute small">${u.active ? 'Signs them out and blocks login. History and stats are kept.' : 'Lets them log in again.'}</span></button>`}
       <button type="button" class="gbtn" id="reset"><b>Reset passcode</b><span class="mute small">Makes a new temporary passcode and signs them out.</span></button></div>
+    ${u.playo && me.role === 'super_admin' ? `<div class="group"><button type="button" class="gbtn" id="punlink"><b>Unlink Playo profile</b><span class="mute small">${u.playo === 'unconfirmed' ? 'Linked, not yet confirmed by them.' : 'Linked and confirmed.'} Imports will no longer pick them.</span></button></div>` : ''}
     ${danger}`;
 }
 
@@ -171,6 +172,7 @@ function renderApp(v) {
         render();
       }
     };
+    if ($('punlink')) $('punlink').onclick = () => act(() => rpc('unlink_user_link', {p_user_id: u.id, p_app: 'playo'}), 'Playo profile unlinked.');
     if ($('del')) $('del').onclick = () => { confirmDel = true; render(); $('nodel').scrollIntoView({block: 'nearest'}); };
     if ($('nodel')) $('nodel').onclick = () => { confirmDel = false; render(); };
     if ($('dodel')) $('dodel').onclick = async () => {

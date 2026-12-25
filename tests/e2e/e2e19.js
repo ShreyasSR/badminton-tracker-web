@@ -129,7 +129,7 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   ok('a near duplicate is not saved: "' + q('.err:not([role])').textContent.trim() + '"');
   type('zz playzone sahakrnagar'); click(w, q('.vopt:not(.add)')); assert(q('[data-in=venue]').value === 'zz Playzone Sahakarnagar' && !q('.vopt'), 'picked');
   ok('tapping the suggestion fills the existing name');
-  type('zzplayzone sahakarnagar'); click(w, q('[data-act=create]')); await until(w, () => q('[data-card] .ttl-t') && q('[data-card] .ttl-t').textContent === 'zz Playzone Sahakarnagar', 'third');
+  type('zzplayzone sahakarnagar'); click(w, q('[data-act=create]')); await until(w, () => q('.dups'), 'overlap warning'); click(w, q('[data-act=create]')); await until(w, () => q('[data-card] .ttl-t') && q('[data-card] .ttl-t').textContent === 'zz Playzone Sahakarnagar', 'third');
   click(w, w.document.querySelector('[data-tab=live]'));
   assert([...all(w).querySelectorAll('[data-card] .ttl-t')].filter(e => e.textContent === 'zz Playzone Sahakarnagar').length === 2, 'same venue reused');
   ok('an equal name with different spacing takes the existing spelling');

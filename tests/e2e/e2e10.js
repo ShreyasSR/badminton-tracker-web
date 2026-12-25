@@ -107,7 +107,7 @@ const rows = c => [...c.querySelectorAll('.m')];
 
   // ---------- repeat last / repeat match ----------
   click(w, btnStarts(w, 'New session')); await until(w, () => all(w).querySelector('[data-in=q]'), 'form'); await sleep(500);
-  assert(!all(w).querySelector('[data-act=wmode]'), 'plain admin sees no start-mode switch (no schedule/past permission)');
+  assert(all(w).querySelector('[data-w=later]') && !all(w).querySelector('[data-w=past]'), 'an admin can schedule, not add past sessions');
   setv(w, all(w).querySelector('[data-in=title]'), 'Badminton R1');
   for (const q of ['zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3', 'zz_ui_p4']) { await search(w, all(w), q); await until(w, () => results(all(w)).some(b => !b.classList.contains('add-new') && b.textContent.includes(q)), q); click(w, results(all(w)).find(b => !b.classList.contains('add-new') && b.textContent.includes(q))); }
   click(w, btn(w, 'Start session')); await until(w, () => C(w, 'Badminton R1') && C(w, 'Badminton R1').querySelector('.section'), 'created');

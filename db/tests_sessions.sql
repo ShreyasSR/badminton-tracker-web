@@ -35,7 +35,6 @@ begin
   t_5  := public.login('g_p5', 'passcode1')->>'token';
 
   -- create ---------------------------------------------------------------
-  assert pg_temp.fails(format('select public.create_session(%L, %L, %L)', t_1, 'x', array[p1,p2]::uuid[]), 'forbidden'), 'player cannot create session';
   assert pg_temp.fails(format('select public.create_session(%L, %L, %L)', t_a, 'x', array[p1]::uuid[]), 'invalid_input'), 'need 2+ players';
   g := public.create_session(t_a, 'Saturday', array[p1,p2,p3,p4]::uuid[]);
   gid := (g->'session'->>'id')::uuid;
@@ -140,8 +139,6 @@ begin
   -- (p2 was deleted above, so this block uses p3/p4/p5)
   -- scheduled sessions -----------------------------------------------------------
   ts := now() + interval '2 days';
-  assert pg_temp.fails(format('select public.create_session(%L,%L,%L,%L)', t_a, 'Future', array[p1,p3]::uuid[], ts), 'forbidden'), 'admin cannot schedule';
-  assert pg_temp.fails(format('select public.create_session(%L,%L,%L,%L)', t_1, 'Future', array[p1,p3]::uuid[], ts), 'forbidden'), 'player cannot schedule';
   assert pg_temp.fails(format('select public.create_session(%L,%L,%L,%L)', t_sa, 'Future', array[p1,p3]::uuid[], now() + interval '8 days'), 'invalid_input'), 'more than 7 days ahead rejected';
   assert pg_temp.fails(format('select public.create_session(%L,%L,%L,%L)', t_a, 'Future', array[p1,p3]::uuid[], now() - interval '1 hour'), 'forbidden'), 'a past start is refused without the backdate permission';
   g := public.create_session(t_sa, 'Future', array[p1,p3,p4]::uuid[], now() + interval '7 days' - interval '1 minute');
@@ -306,14 +303,14 @@ begin
   perform public.delete_session(t_sa, gid);
   assert not exists (select 1 from public.session_presence where session_id = gid), 'presence is removed with the session';
 
-  -- no-show, presence flags, admins in the payload --------------------------------------
+  -- no-show, presence flags, organisers in the payload --------------------------------------
   g := public.create_session(t_a, 'NoShow', array[p1,p3,p4,p5]::uuid[]);
   gid := (g->'session'->>'id')::uuid;
   assert (select count(*) from jsonb_array_elements(g->'players') e where (e->>'here')::boolean) = 0, 'nobody is here at first';
-  assert g->'session'->'admins'->0->>'name' = 'Ada' and (g->'session'->'admins'->0->>'owner')::boolean, 'owner admin listed first';
-  assert exists (select 1 from jsonb_array_elements(g->'session'->'admins') e where e->>'name' = 'Root'), 'super admins are listed as admins';
+  assert g->'session'->'organisers'->0->>'name' = 'Ada' and (g->'session'->'organisers'->0->>'owner')::boolean, 'the creator is listed first';
+  assert jsonb_array_length(g->'session'->'organisers') = 1, 'only the session''s own organisers are listed';
   assert (select count(*) from jsonb_array_elements(public.get_live_sessions()) e,
-                 jsonb_array_elements(e->'session'->'admins') a where e->'session'->>'id' = gid::text and a ? 'user_id') = 0, 'public admins carry no user ids';
+                 jsonb_array_elements(e->'session'->'organisers') a where e->'session'->>'id' = gid::text and a ? 'user_id') = 0, 'public organisers carry no user ids';
   assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_1, gid, array[p4]::uuid[]), 'forbidden'), 'players cannot mark no-show';
   assert pg_temp.fails(format('select public.mark_no_show(%L,%L,%L)', t_b, gid, array[p4]::uuid[]), 'forbidden'), 'other admin cannot mark no-show';
   r := public.check_in(t_a, gid, array[p1,p3]::uuid[]);
@@ -345,16 +342,15 @@ begin
   update public.sessions set status = 'open', closed_at = null, starts_at = now() - interval '3 hours', ends_at = now() - interval '1 minute', expires_at = now() + interval '29 minutes' where id = gid;
   assert (select (e->>'no_show')::boolean from jsonb_array_elements(public.get_session(gid, t_sa)->'players') e where e->>'name' = 'P5'), 'also auto no-show once the end time has passed (still inside the 30-minute entry grace)';
 
-  -- session admins include admins who play in the session --------------------------------------
+  -- an account admin who only plays is not an admin of the session ----------------------------
   g := public.create_session(t_a, 'AdminsA', array[p1,p3,adb]::uuid[]);
-  assert exists (select 1 from jsonb_array_elements(g->'session'->'admins') e where e->>'name' = 'Adb' and not (e->>'owner')::boolean), 'an admin who plays is listed as an admin';
-  assert g->'session'->'admins'->0->>'name' = 'Ada' and (g->'session'->'admins'->0->>'owner')::boolean, 'the owner is still first';
-  assert not exists (select 1 from jsonb_array_elements(g->'session'->'admins') e where e->>'name' in ('P1', 'P3')), 'plain players are not listed';
-  assert (select count(*) from jsonb_array_elements(g->'session'->'admins') e where e->>'name' = 'Adb') = 1, 'no duplicates';
+  assert not exists (select 1 from jsonb_array_elements(g->'session'->'organisers') e where e->>'name' = 'Adb'), 'playing does not make an account admin a session organiser';
+  assert g->'session'->'organisers'->0->>'name' = 'Ada' and (g->'session'->'organisers'->0->>'owner')::boolean, 'the owner is still first';
+  assert not exists (select 1 from jsonb_array_elements(g->'session'->'organisers') e where e->>'name' in ('P1', 'P3')), 'plain players are not listed';
   g := public.create_session(t_a, 'AdminsB', array[p1,p3]::uuid[]);
-  assert not exists (select 1 from jsonb_array_elements(g->'session'->'admins') e where e->>'name' = 'Adb'), 'an admin who is not in the session is not listed';
+  assert not exists (select 1 from jsonb_array_elements(g->'session'->'organisers') e where e->>'name' = 'Adb'), 'an account admin who is not in the session is not listed';
   g := public.create_session(t_sa, 'AdminsC', array[p1,p3]::uuid[]);
-  assert (select count(*) from jsonb_array_elements(g->'session'->'admins') e where e->>'name' = 'Root') = 1, 'a super admin owner appears once';
+  assert (select count(*) from jsonb_array_elements(g->'session'->'organisers') e where e->>'name' = 'Root') = 1, 'a super admin owner appears once';
 
   -- end time, grace window, auto check-out ------------------------------------------------
   assert pg_temp.fails(format('select public.create_session(%L,%L,%L,null,%L)', t_a, 'Short', array[p1,p3]::uuid[], now() + interval '10 minutes'), 'invalid_input'), 'end less than 15 minutes after the start rejected';
@@ -653,7 +649,7 @@ begin
   assert pg_temp.fails(format('select public.restore_match(%L,%L,%s)', t_a, mid, v + 1), 'not_found'), 'cannot restore twice';
   r := public.recent_players(t_a);
   assert jsonb_array_length(r->'last') = 4 and jsonb_array_length(r->'recent') = 4, 'last line-up and recent players: ' || r::text;
-  assert pg_temp.fails(format('select public.recent_players(%L)', t_1), 'forbidden'), 'only people who can create sessions';
+  assert public.recent_players(t_1) ? 'last', 'players may create sessions, so they see recent players';
   r := public.recent_players(t_b); assert r->'last' = '[]'::jsonb and r->'recent' = '[]'::jsonb, 'nobody else''s players';
 
   -- venues and optional titles ---------------------------------------------------------------
@@ -743,6 +739,7 @@ begin
   assert jsonb_array_length(r->'players') = 3, 'super admin may use it on any session';
   g := public.create_session(t_sa, 'Voice later', array[p1,p3]::uuid[], now() + interval '1 day');
   update public.sessions set created_by = (select id from public.users where display_name = 'Ada') where id = (g->'session'->>'id')::uuid;
+  insert into public.session_organisers (session_id, user_id) select (g->'session'->>'id')::uuid, id from public.users where display_name = 'Ada';
   assert pg_temp.fails(format('select public.voice_begin(%L,%L)', t_a, (g->'session'->>'id')::uuid), 'not_started'), 'not before the start (owner admin)';
   assert (public.voice_begin(t_sa, (g->'session'->>'id')::uuid)->>'remaining')::int >= 0, 'super admin bypasses, like adding a match';
   update public.sessions set starts_at = now() - interval '4 hours', ends_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' where id = gid;
