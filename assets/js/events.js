@@ -9,8 +9,11 @@ $('nav').addEventListener('click', async e => {
   const b = e.target.closest('[data-tab]'); if (!b) return;
   leaveSession();
   const again = tab === b.dataset.tab;   // tapping the open tab reloads it
-  if (b.dataset.tab === 'new' && tab !== 'new') G('__new').from = tab;
+  const opening = b.dataset.tab === 'new' && tab !== 'new';
+  if (opening) G('__new').from = tab;
+  if (b.dataset.tab !== 'new') leaveNew();
   tab = b.dataset.tab; armed = '';
+  if (opening) enterNew();
   render();
   try {
     if (tab === 'live' || tab === 'mine' || tab === 'stats') await refresh({force: again});
@@ -26,6 +29,7 @@ $('view').addEventListener('input', e => {
   const s = G(t.dataset.g || '__new');
   if (k.startsWith('nu_')) { if (s.nu) s.nu[k.slice(3)] = t.value; return; }
   s[k] = t.value;
+  if (k === 'court') { const hint = document.querySelector('[data-ctype]'); if (hint) hint.hidden = t.value.trim().toLowerCase() !== hint.dataset.ctype.toLowerCase(); }
   if (k === 'end' && t.dataset.g === '__new') s.endTouched = true;
   if (k === 'venue') { s.vtouched = true; s.err = ''; showSuggestions(t); const dl = document.getElementById('court-list'); if (dl) dl.innerHTML = courtOptions(t.value); return; }
   if (k === 'start' && !t.dataset.g && !s.endTouched && t.value && !isNaN(new Date(t.value))) {
@@ -416,13 +420,11 @@ $('view').addEventListener('click', async e => {
     render(); return;
   }
   if (act === 'ncancel') {
-    const from = G('__new').from || 'live';
-    resetNew(); tab = from; render(); window.scrollTo(0, 0);
-    try { await refresh(); } catch (x) {}
-    render(); return;
+    if (history.state && history.state.n && history.state.pushed) history.back(); else { leaveNew(); await closeNew(G('__new').from); }
+    return;
   }
   if (act === 'pimport') { await playoImport(); return; }
-  if (act === 'popen') { tab = 'live'; await openSession(u); try { await refresh(); } catch (x) {} render(); return; }
+  if (act === 'popen') { leaveNew(); tab = 'live'; await openSession(u); try { await refresh(); } catch (x) {} render(); return; }
   if (act === 'prefresh') { await playoRefresh(id); return; }
   if (act === 'papply') { await playoApply(id); return; }
   if (act === 'pnew') { try { await playoNewAccount(s.playo, u); if (id === '__new') s.pick[s.playo.links[u]] = true; s.perr = ''; } catch (x) { s.perr = x.message; } render(); return; }
@@ -463,7 +465,7 @@ $('view').addEventListener('click', async e => {
 
       const wasPast = !!made.session.backdated;
       resetNew();
-      tab = wasPast ? 'mine' : 'live';
+      leaveNew(); tab = wasPast ? 'mine' : 'live';
       await refresh({changed: true});
       openId = null; await openSession(made.session.id);
     } catch (x) { n.err = x.message; if (x.code === 'unauthenticated') { me = null; tab = 'account'; } }
@@ -489,6 +491,10 @@ async function poll() {
 (async () => {
   history.scrollRestoration = 'manual';
   me = await whoami();
+  if (location.hash === '#new' && me && can(me, 'add_sessions')) {
+    tab = 'new'; G('__new').from = history.state && history.state.from;
+    await Promise.all([loadPlayers(), loadRecent()]);
+  }
   const linked = location.hash.match(/^#s=([0-9a-f-]{36})$/i);
   if (linked) { openId = linked[1]; tab = history.state && history.state.tab === 'mine' && me ? 'mine' : 'live'; }
   render();

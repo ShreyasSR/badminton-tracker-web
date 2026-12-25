@@ -301,7 +301,7 @@ function renderNew() {
   else if (!s.end) s.end = localInput(new Date(base.getTime() + 120 * 60000));
   const hint = mode === 'past' ? 'A past session is filled in afterwards: it stays open for entries for 24 hours after you create it, everyone who played is listed, and attendance times can be entered with Edit times. It does not show on the Live tab.'
     : `${mode === 'later' ? 'The session starts at the start time. ' : 'The session starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.`;
-  const details = `${venueField(s.venue, '__new')}${courtField(s.court, s.venue, '__new')}
+  const details = `${venueField(s.venue, '__new')}${courtField(s.court, s.venue, '__new')}${courtTypeHint(s)}
     <div class="field"><label class="lbl">Title <span class="mute">(optional)</span></label><input type="text" maxlength="60" placeholder="e.g. Weekend doubles" data-in="title" data-g="__new" value="${esc(s.title)}"></div>${seg}
     ${durationHtml(s, base)}
     <p class="hint">${hint}</p>`;

@@ -8,6 +8,20 @@ async function loadRecent() {
 function resetNew() {
   Object.assign(G('__new'), {title: '', venue: '', vnew: '', court: '', vtouched: false, dur: 120, pick: {}, q: '', nu: null, err: '', sched: false, past: false, start: '', end: '', endTouched: false, playo: null, purl: '', perr: '', dups: null, dupKey: ''});
 }
+// New session has its own history entry, so the phone's Back button leaves it like Cancel does.
+const enterNew = () => history.pushState({n: true, from: G('__new').from, pushed: true}, '', '#new');
+function leaveNew() { if (history.state && history.state.n) history.replaceState(null, '', listUrl()); }
+async function closeNew(from) {
+  resetNew(); tab = from || 'live'; render(); window.scrollTo(0, 0);
+  try { await refresh(); } catch (x) {}
+  render();
+}
+window.addEventListener('popstate', async e => {
+  if (e.state && e.state.n && me) {
+    tab = 'new'; G('__new').from = e.state.from; render();
+    await Promise.all([loadPlayers(), loadRecent()]); render();
+  } else if (tab === 'new') await closeNew(G('__new').from);
+});
 const picked = s => Object.keys(s.pick).filter(k => s.pick[k]);
 function recentHtml(s) {
   if (!recent.recent.length) return '';

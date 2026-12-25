@@ -62,6 +62,14 @@ async function playoImport() {
   n.pbusy = false; render();
 }
 
+// The imported court's type, shown while that court is still the one entered.
+function courtTypeHint(s) {
+  const st = s.playo, court = st && !st.game.existing && st.game.court;
+  if (!court || !court.type) return '';
+  const name = st.game.our_court || court.name;
+  return `<p class="hint ctype" data-ctype="${esc(name)}" ${s.court.trim().toLowerCase() === name.toLowerCase() ? '' : 'hidden'}>Playo lists it as a <b>${esc(court.type)}</b> court.</p>`;
+}
+
 // What save_playo needs, taken from the imported game.
 const playoSaved = st => ({
   p_game: {id: st.game.id, venue: {id: st.game.venue.id, location: st.game.venue.location}, court: st.game.court ? {id: st.game.court.id, type: st.game.court.type} : null},

@@ -260,3 +260,5 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 
 ## Phase 43: New session header
 - [x] T314 FR-167, FR-168
+- [x] T315 Phone Back button on New session (FR-168)
+- [x] T316 Court type on the import form (FR-169)
