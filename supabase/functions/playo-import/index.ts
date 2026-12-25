@@ -37,7 +37,8 @@ function headers(origin: string | null): Record<string, string> {
 async function rpc(name: string, args: Record<string, unknown>) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
     method: "POST",
-    headers: { apikey: APP_KEY, "content-type": "application/json" },
+    // the database only answers requests that come from the site
+    headers: { apikey: APP_KEY, "content-type": "application/json", origin: ALLOWED[0] },
     body: JSON.stringify(args),
   });
   const data = await res.json().catch(() => null);
