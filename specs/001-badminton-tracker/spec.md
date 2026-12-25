@@ -292,6 +292,14 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-149**: A session card in a list shows its date only when the session does not start today (in the viewer's time zone).
 - **FR-150**: The Partners and Opponents tables list only players met in 3 or more matches, within the chosen format; the server sends no others. One line above the tables says so.
 - **FR-151**: The first tab is "Home" with a house icon, headed "Badminton Tracker". It groups sessions under "Live now" and "Upcoming".
+- **FR-152** (planned): Every role, players included, may create sessions, start now or up to 7 days ahead. On a session they created, players may edit, rename and close it, check people in and out, and add, edit, score and delete its matches. Deleting a session, past sessions and voice entry are unchanged.
+- **FR-153** (planned): Before creating a session, the app warns if one already exists at the same venue and court with overlapping times (venue and time when either has no court). It shows that session and offers to open it or create anyway. It never blocks.
+- **FR-154** (planned): New session offers "Import from Playo": paste a game link to fill venue, court and type, map location, date, start and end, and the players who are host, co-host or joined. Invited and requesting people are ignored. Nothing is saved until the user confirms. A cancelled, past or non-badminton game is refused with a reason.
+- **FR-155** (planned): The link is read by a server function that requires a login with permission to create sessions, fetches only Playo addresses, returns only the fields in FR-154 and stores nothing. Times come from the page's local start and end minutes or UTC data, never its visible text. If the page cannot be read, the form stays usable by hand.
+- **FR-156** (planned): Players, venues and courts are remembered by their IDs in other apps (FR-159), so a later import matches them by itself. An unmatched player is linked to an existing user; someone who may add users can also create the account and gets the usual invite.
+- **FR-157** (planned): Import never creates accounts for people without user-management rights.
+- **FR-159**: Users, venues and courts carry `external_ids`, a JSON object of app name to ID (e.g. `{"playo": "…"}`). An ID of one app belongs to at most one user, venue or court. It is never sent to the browser for players or visitors.
+- **FR-158** (planned): A session made from Playo remembers its game. "Refresh from Playo" lists who joined and who left and applies it on confirmation; players with matches are never removed. Importing the same game again opens that session.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -394,6 +402,8 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-25: `external_ids` on users, venues and courts (FR-159); players gain rights on their own sessions, account creation stays with admins (FR-157).
+- 2026-12-25: Planned, not built: anyone can create a session, duplicate warning, import from Playo (FR-152–FR-158).
 - 2026-12-24: "Live" tab renamed "Home", since it also lists upcoming sessions (FR-151).
 - 2026-12-24: Stats tables need 3 matches too (FR-150).
 - 2026-12-24: Clearer player picker; no date on today's cards (FR-148, FR-149).

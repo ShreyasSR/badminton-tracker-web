@@ -153,3 +153,6 @@ UI diffs `snapshot[v]` against `snapshot[v-1]` for a readable summary and uses `
 
 ## Courts (2026-12-23)
 `court_types(id, name unique on lower(name))` seeded Wooden, Synthetic. `courts(id, venue_id → venues cascade, name, court_type_id → court_types null, created_by, created_at)`, unique `(venue_id, lower(name))`. `venues.location text null`. `sessions.court_id null → courts on delete set null`. All RLS-locked. Permission `manage_venues` (admin, super_admin).
+
+## External IDs
+`users.external_ids`, `venues.external_ids`, `courts.external_ids`: `jsonb not null default '{}'`, an object of app name to that app's ID (string), e.g. `{"playo": "438fa85a-…"}`. Unique per app and table (partial index on `external_ids->>'playo'`; add one per new app). `courts.venue_id` references `venues(id)` (cascade), so a court's ID is only meaningful within its venue.
