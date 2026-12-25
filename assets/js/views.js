@@ -111,7 +111,7 @@ function editPanel(p, s) {
   const st = new Date(g.starts_at);
   const endField = ended && !super_ ? `<div class="field"><label class="lbl">Ended at</label><p class="mute" style="margin:0">${fmt(g.ends_at)}. The end time can't be changed after the session has ended.</p></div>`
     : `<div class="field"><label class="lbl">Ends at</label><input type="datetime-local" data-in="end" data-g="${g.id}" min="${localInput(super_ ? new Date(st.getTime() + 15 * 60000) : new Date(Math.max(Date.now(), st.getTime() + 15 * 60000)))}" max="${localInput(new Date(st.getTime() + 210 * 60000))}" value="${esc(s.end)}"><p class="hint" style="margin:6px 0 0">Matches can be added until 30 minutes after this time. Everyone is checked out automatically at the end.</p></div>`;
-  const body = `${venueField(s.venue, g.id)}${courtField(s.court, s.venue, g.id, s.ctype)}
+  const body = `${venueField(s.venue, g.id, s.lockV)}${courtsField(s, g.id)}
     <div class="field"><label class="lbl">Title <span class="mute">(optional)</span></label><input type="text" maxlength="60" data-in="title" data-g="${g.id}" value="${esc(s.title)}"></div>
     ${endField}
     <div class="field">${pickerHtml(g.id)}</div>
@@ -158,6 +158,7 @@ function histText(h) {
     case 'match_edited': return 'Edited match';
     case 'match_deleted': return 'Deleted match';
     case 'session_closed': return c.after && c.after.auto ? 'Closed automatically, 1 hour after the end' : 'Closed the session';
+    case 'playo_unlinked': return 'Playo game moved to another session';
     case 'organiser_added': return `Made ${c.organiser} a co-organiser`;
     case 'organiser_removed': return `Removed ${c.organiser} as organiser`;
     case 'session_reopened': return 'Reopened the session';
@@ -240,7 +241,7 @@ function card(p, detail = false) {
     const row = (act, icon, label, cls = '') => `<button type="button" class="mrow ${cls}" data-act="${act}" data-g="${g.id}">${icon}<span>${label}</span></button>`;
     const items = [], danger = [];
     if (canManage && g.status === 'open' && s.mode !== 'edit') items.push(row('edit', ICON_EDIT, 'Edit session'));
-    if (canManage && g.status === 'open' && g.playo && s.mode !== 'playo') items.push(row('prefresh', ICON_REPEAT, 'Refresh from Playo'));
+    if (canManage && g.status === 'open' && s.mode !== 'playo') items.push(row('prefresh', ICON_REPEAT, g.playo ? 'Refresh from Playo' : 'Link a Playo game'));
     if (canHist) items.push(row('hist', ICON_HISTORY, s.mode === 'history' && !s.mfilter ? 'Hide change log' : 'Change log'));
     if (isSuper && (g.status === 'closed' || (!g.is_live && !upcoming))) items.push(row('reopen', ICON_REPEAT, armed === 'reopen:' + g.id ? 'Tap to confirm' : 'Reopen'));
     if (canManage && g.status === 'open') danger.push(row('close', ICON_CLOSE, armed === 'close:' + g.id ? 'Tap to confirm' : (upcoming ? 'Cancel session' : 'Close session'), 'danger'));
@@ -300,7 +301,7 @@ function renderNew() {
   else if (!s.end) s.end = localInput(new Date(base.getTime() + 120 * 60000));
   const hint = mode === 'past' ? 'A past session is filled in afterwards: it stays open for entries for 24 hours after you create it, everyone who played is listed, and attendance times can be entered with Edit times. It does not show on the Live tab.'
     : `${mode === 'later' ? 'The session starts at the start time. ' : 'The session starts now. '}Matches can be added until 30 minutes after the end time. Everyone is checked out automatically at the end.`;
-  const details = `${venueField(s.venue, '__new')}${courtField(s.court, s.venue, '__new', s.ctype)}
+  const details = `${venueField(s.venue, '__new', s.lockV)}${courtsField(s, '__new')}
     <div class="field"><label class="lbl">Title <span class="mute">(optional)</span></label><input type="text" maxlength="60" placeholder="e.g. Weekend doubles" data-in="title" data-g="__new" value="${esc(s.title)}"></div>${seg}
     ${durationHtml(s, base)}
     <p class="hint">${hint}</p>`;

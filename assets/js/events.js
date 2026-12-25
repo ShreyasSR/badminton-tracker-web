@@ -30,8 +30,9 @@ $('view').addEventListener('input', e => {
   if (k.startsWith('nu_')) { if (s.nu) s.nu[k.slice(3)] = t.value; return; }
   s[k] = t.value;
   if (k === 'court') {
-    const picked = splitCourt(t.value);
-    if (picked) { s.court = t.value = picked.name; s.ctype = picked.type; const group = t.closest('.field').querySelector('.ctypes'); if (group) paintCourtType(group, s.ctype); }
+    const court = courtsOf(s)[+t.dataset.i || 0], picked = splitCourt(t.value);
+    court.name = t.value;
+    if (picked) { court.name = t.value = picked.name; court.type = picked.type; const group = t.closest('.field').querySelector('.ctypes'); if (group) paintCourtType(group, court.type); }
     return;
   }
   if (k === 'end' && t.dataset.g === '__new') s.endTouched = true;
@@ -285,7 +286,7 @@ $('view').addEventListener('click', async e => {
   if (act === 'edit') {
     await loadPlayers();
     await loadRecent();
-    s.mode = 'edit'; s.title = p.session.title; s.venue = p.session.venue || ''; s.vnew = ''; s.court = p.session.court || ''; s.ctype = p.session.court_type || ''; s.pick = {}; s.q = ''; s.err = '';
+    s.mode = 'edit'; s.title = p.session.title; s.venue = p.session.venue || ''; s.vnew = ''; s.courts = (p.session.courts || []).map(c => ({name: c.name, type: c.type || '', locked: c.locked})); s.lockV = !!p.session.playo && !!p.session.venue; s.pick = {}; s.q = ''; s.err = '';
     s.end = s.endOrig = localInput(new Date(p.session.ends_at));
     p.players.forEach(x => { if (x.user_id) s.pick[x.user_id] = true; });
     render(); return;
@@ -323,11 +324,12 @@ $('view').addEventListener('click', async e => {
       const cur = p.players.filter(x => x.user_id).map(x => x.user_id).sort().join();
       const endChanged = s.end && s.end !== s.endOrig;
       const venueChanged = s.venue.trim() !== (p.session.venue || '');
-      const courtChanged = s.court.trim() !== (p.session.court || '') || (!!s.court.trim() && s.ctype !== (p.session.court_type || ''));
+      const courts = s.venue.trim() ? courtList(s) : [];
+      const courtChanged = JSON.stringify(courts) !== JSON.stringify((p.session.courts || []).map(c => ({name: c.name, type: c.type || null})));
       if (s.title.trim() !== p.session.title || venueChanged || courtChanged || endChanged) {
         const a2 = {p_session_id: id, p_title: s.title, p_expected_version: v};
         if (venueChanged) a2.p_venue = s.venue;
-        if (courtChanged || (venueChanged && s.court.trim())) { a2.p_court = s.venue.trim() ? s.court : ''; a2.p_court_type = a2.p_court.trim() ? s.ctype || null : null; }
+        if (courtChanged || venueChanged) a2.p_courts = courts;
         if (endChanged) {
           const d = new Date(s.end);
           if (isNaN(d)) throw new AppError('invalid_input', 'ends_at');
@@ -427,8 +429,13 @@ $('view').addEventListener('click', async e => {
     if (history.state && history.state.n && history.state.pushed) history.back(); else { leaveNew(); await closeNew(G('__new').from); }
     return;
   }
-  if (act === 'ctype') { s.ctype = s.ctype === b.dataset.v ? '' : b.dataset.v; paintCourtType(b.parentElement, s.ctype); return; }
+  if (act === 'ctype') { const c = courtsOf(s)[+b.dataset.i]; c.type = c.type === b.dataset.v ? '' : b.dataset.v; paintCourtType(b.parentElement, c.type); return; }
+  if (act === 'xadd') { const list = courtsOf(s); if (list.length < MAX_COURTS && list[list.length - 1].name.trim()) list.push({name: '', type: ''}); render(); return; }
+  if (act === 'xrm') { courtsOf(s).splice(+b.dataset.i, 1); render(); return; }
+  if (act === 'pclear') { const from = G('__new').from; resetNew(); G('__new').from = from; render(); return; }
+  if (act === 'plinkgo') { await playoRead(id); return; }
   if (act === 'pimport') { await playoImport(); return; }
+  if (act === 'ptake') { const n = G('__new'); n.playo.take = true; playoFill(n); render(); return; }
   if (act === 'popen') { leaveNew(); tab = 'live'; await openSession(u); try { await refresh(); } catch (x) {} render(); return; }
   if (act === 'prefresh') { await playoRefresh(id); return; }
   if (act === 'papply') { await playoApply(id); return; }
@@ -437,7 +444,7 @@ $('view').addEventListener('click', async e => {
   if (act === 'create') {
     const n = G('__new'), ids = Object.keys(n.pick).filter(k => n.pick[k]);
     if (ids.length < 2) { n.err = INPUT_FIELDS.players; render(); return; }
-    const args = {p_title: n.title, p_player_ids: ids, p_venue: n.venue, p_court: n.venue.trim() ? n.court : null, p_court_type: n.venue.trim() && n.court.trim() ? n.ctype || null : null};
+    const args = {p_title: n.title, p_player_ids: ids, p_venue: n.venue, p_courts: n.venue.trim() ? courtList(n) : []};
     if (n.sched) {
       const d = new Date(n.start);
       if (!n.start || isNaN(d) || d < Date.now() - 60000 || d > Date.now() + 7 * 864e5) { n.err = INPUT_FIELDS.starts_at; render(); return; }
@@ -454,18 +461,20 @@ $('view').addEventListener('click', async e => {
     args.p_ends_at = endD.toISOString();
     n.err = checkVenue(n); if (n.err) { render(); return; }
     args.p_venue = n.venue;
+    const linking = n.playo && (!n.playo.game.existing || n.playo.take);
+    if (linking) { n.err = playoGate(n.playo, n.pick[me.id]); if (n.err) { render(); return; } }
     busy = true;
     try {
       // warn once about a session at the same place and time; pressing again creates it anyway
-      const key = [n.venue, n.court, n.ctype, n.sched || n.past ? n.start : 'now', n.end].join('|').toLowerCase();
+      const key = [n.venue, JSON.stringify(args.p_courts), n.sched || n.past ? n.start : 'now', n.end].join('|').toLowerCase();
       if (n.venue.trim() && n.dupKey !== key) {
-        const dups = await rpc('find_overlaps', {p_venue: n.venue, p_court: n.court, p_court_type: args.p_court_type, p_starts_at: args.p_starts_at || null, p_ends_at: args.p_ends_at});
+        const dups = await rpc('find_overlaps', {p_venue: n.venue, p_courts: args.p_courts, p_starts_at: args.p_starts_at || null, p_ends_at: args.p_ends_at});
         n.dupKey = key;
         if (dups.length) { n.dups = dups; busy = false; render(); return; }
       }
       const made = await rpc('create_session', args);
-      if (n.playo && !n.playo.game.existing) {
-        try { await rpc('save_playo', {p_session_id: made.session.id, ...playoSaved(n.playo)}); made.session.playo = true; } catch (x) { toast('The session was created, but its Playo details were not saved.'); }
+      if (linking) {
+        try { await rpc('save_playo', {p_session_id: made.session.id, ...playoSaved(n.playo)}); made.session.playo = true; } catch (x) { toast('The session was created, but not linked to Playo: ' + x.message); }
       }
 
       const wasPast = !!made.session.backdated;

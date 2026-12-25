@@ -311,6 +311,14 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-168**: New session has the fixed header with Back, and a Cancel button under the main one. Either discards the form and returns to the screen it was opened from, as does the phone's Back button. Reloading keeps New session open.
 - **FR-169**: Court has an optional Wooden / Synthetic choice under the Court field (New session and Edit). Suggestions read "Court 1 (Wooden)"; a Playo import selects the type.
 - **FR-170**: A court is identified by venue, name and type, so "Court 1" Wooden and "Court 1" Synthetic can both exist. A court without a type takes the first type given for it, and the venue manager allows a repeated name only when both courts have different types. A name shared by several courts needs a type. Import matches by the app's court ID first, then name and type; the overlap warning treats different types as different courts.
+- **FR-171**: A session can have up to 20 courts. Courts can be added and removed on the session form; the header lists them all. The overlap warning applies when any court is shared, or either side names none.
+- **FR-172**: A session made from, or linked to, a Playo game keeps that game's venue and courts: they can't be changed or removed (the database enforces it). More courts can be added. During import the venue is fixed when it is already known; a venue new to the app may be matched to an existing one first. The import can be cleared to start over.
+- **FR-173**: Under Manage, an open session without a game offers "Link a Playo game". Refused if the game is over or cancelled, already linked to another session, at a different venue, or at a time that doesn't overlap. Times are never changed.
+- **FR-174**: Link and Refresh show the player differences and change nothing until Apply: people to add (ticked), people not in the game (ticked only for those who left a linked game), unknown Playo people (choose, create if permitted, or skip). People with matches can't be removed. Guests are shown, not added.
+- **FR-175**: Courts are the same court when their number or letter matches ("5", "C5", "court no. 5", "Wooden Court 5"); Wooden and Synthetic stay apart. A court added by hand and later seen on Playo is that court and takes its Playo ID.
+- **FR-176**: Only someone in a Playo game can import or link it: their saved profile is in it, or they say which player they are (and are in the session). The super admin is exempt. A profile can't be proven to be theirs; a claimed one can't be claimed by anyone else.
+- **FR-177**: The host or co-host of a game can move it from a session that isn't organised by a host or co-host. The other session keeps its players, matches and courts, and records it in its history.
+- **FR-178**: The database links only games the import function itself read for that user in the last 2 hours; details sent by the app are ignored.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -413,6 +421,8 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-25: Court spellings merge; only people in a Playo game can link it, hosts can move it, and the server verifies the game (FR-175–FR-178).
+- 2026-12-25: Several courts per session; venue and courts fixed for Playo sessions; link a game to an existing session (FR-171–FR-174).
 - 2026-12-25: Courts are distinct by type, with a type choice on the session form (FR-169, FR-170).
 - 2026-12-25: New session no longer pre-fills the last venue and court (FR-100).
 - 2026-12-25: Session admins are called organiser and co-organisers; links to other apps are confirmed or removed by their owner (FR-165, FR-166).

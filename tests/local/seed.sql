@@ -40,9 +40,10 @@ begin
       (array['zz_ui_root', 'zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3'], ''),
       (array['zz_ui_root', 'zz_ui_p1', 'zz_ui_p2', 'zz_ui_p3', 'zz_ui_p4', 'zz_ui_s1', 'zz_ui_s2', 'zz_ui_s3', 'zz_ui_s4'], 'Nine players')) as t(names, title)
   loop
-    insert into public.sessions (title, venue_id, court_id, created_by, version, starts_at, ends_at, expires_at)
-    values (r.title, v_venue, v_court, v_me, 0, now(), now() + interval '2 hours', now() + interval '2 hours 30 minutes')
+    insert into public.sessions (title, venue_id, created_by, version, starts_at, ends_at, expires_at)
+    values (r.title, v_venue, v_me, 0, now(), now() + interval '2 hours', now() + interval '2 hours 30 minutes')
     returning id into v_session;
+    insert into public.session_courts (session_id, court_id) values (v_session, v_court);
     insert into public.session_players (session_id, user_id, display_name)
     select v_session, u.id, u.display_name from public.users u where u.username = any (r.names);
     insert into public.session_presence (session_id, user_id, display_name, start_at, created_by, updated_by)

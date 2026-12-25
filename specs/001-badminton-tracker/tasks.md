@@ -265,3 +265,8 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 
 ## Phase 44: Court types
 - [x] T317 Empty venue on New session (FR-100), FR-169, FR-170, migration 48
+
+## Phase 45: Courts and linking
+- [x] T318 FR-171, FR-172, migration 49
+- [x] T319 FR-173, FR-174
+- [x] T320 FR-175–FR-178, migration 50

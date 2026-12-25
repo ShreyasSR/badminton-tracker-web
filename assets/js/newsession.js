@@ -1,12 +1,12 @@
 // ---------- new session: venue, recent players, duration ----------
 const DURATIONS = [[60, '1h'], [90, '1.5h'], [120, '2h']];
-let recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null, court_types: []};
+let recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, court_types: []};
 const newStart = s => (s.sched || s.past) && s.start && !isNaN(new Date(s.start)) ? new Date(s.start) : new Date();
 async function loadRecent() {
-  try { recent = await rpc('recent_players') || recent; } catch (e) { recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}, last_court: null}; }
+  try { recent = await rpc('recent_players') || recent; } catch (e) { recent = {last: [], recent: [], venues: [], last_venue: null, courts: {}}; }
 }
 function resetNew() {
-  Object.assign(G('__new'), {title: '', venue: '', vnew: '', court: '', ctype: '', vtouched: false, dur: 120, pick: {}, q: '', nu: null, err: '', sched: false, past: false, start: '', end: '', endTouched: false, playo: null, purl: '', perr: '', dups: null, dupKey: ''});
+  Object.assign(G('__new'), {title: '', venue: '', vnew: '', courts: null, lockV: false, vtouched: false, dur: 120, pick: {}, q: '', nu: null, err: '', sched: false, past: false, start: '', end: '', endTouched: false, playo: null, purl: '', perr: '', dups: null, dupKey: ''});
 }
 // New session has its own history entry, so the phone's Back button leaves it like Cancel does.
 const enterNew = () => history.pushState({n: true, from: G('__new').from, pushed: true}, '', '#new');
@@ -34,7 +34,7 @@ function durationHtml(s, base) {
     <div ${custom ? '' : 'hidden'}><label class="lbl" style="margin-top:12px">Ends at</label><input type="datetime-local" data-in="end" data-g="__new" min="${localInput(new Date(base.getTime() + 15 * 60000))}" max="${localInput(new Date(base.getTime() + 210 * 60000))}" value="${esc(s.end)}"></div>
     ${custom ? '' : `<p class="hint" style="margin:6px 0 0">Ends at ${fmtT(new Date(base.getTime() + s.dur * 60000).toISOString())}.</p>`}</div>`;
 }
-const venueField = (value, g) => `<div class="field vsearch"><label class="lbl">Venue</label><input type="text" maxlength="40" placeholder="Search or add a venue" data-in="venue" data-g="${g}" autocomplete="off" spellcheck="false" autocapitalize="words" value="${esc(value)}"><div class="vsug" data-vsug></div></div>`;
+const venueField = (value, g, locked) => locked ? `<div class="field"><label class="lbl">Venue</label><input type="text" data-in="venue" data-g="${g}" value="${esc(value)}" readonly><p class="hint locked">From Playo</p></div>` : `<div class="field vsearch"><label class="lbl">Venue</label><input type="text" maxlength="40" placeholder="Search or add a venue" data-in="venue" data-g="${g}" autocomplete="off" spellcheck="false" autocapitalize="words" value="${esc(value)}"><div class="vsug" data-vsug></div></div>`;
 
 const courtsAt = venue => { const k = Object.keys(recent.courts || {}).find(n => n.toLowerCase() === venue.trim().toLowerCase()); return k ? recent.courts[k] : []; };
 const courtTypes = () => recent.court_types && recent.court_types.length ? recent.court_types : ['Wooden', 'Synthetic'];
@@ -46,8 +46,18 @@ function splitCourt(text) {
   return type ? {name: m[1], type} : null;
 }
 function paintCourtType(group, type) { group.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === type); b.setAttribute('aria-pressed', b.dataset.v === type); }); }
-const courtField = (value, venue, g, type) => `<div class="field"><label class="lbl">Court <span class="mute">(optional)</span></label><input type="text" maxlength="30" placeholder="e.g. Court 1" data-in="court" data-g="${g}" list="court-list" autocomplete="off" value="${esc(value)}"><datalist id="court-list">${courtOptions(venue)}</datalist>
-  <div class="seg ctypes" role="group" aria-label="Court type">${courtTypes().map(t => `<button type="button" class="${type === t ? 'on' : ''}" aria-pressed="${type === t}" data-act="ctype" data-g="${g}" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+const courtsOf = s => s.courts && s.courts.length ? s.courts : (s.courts = [{name: '', type: ''}]);
+// What is sent: only courts with a name.
+const courtList = s => courtsOf(s).filter(c => c.name.trim()).map(c => ({name: c.name.trim(), type: c.type || null}));
+const MAX_COURTS = 20;
+function courtsField(s, g) {
+  const list = courtsOf(s);
+  const one = (c, i) => `<div class="field court"><label class="lbl">${i ? `Court ${i + 1} of ${list.length}` : 'Court <span class="mute">(optional)</span>'}</label>
+    <div class="row"><input type="text" maxlength="30" placeholder="e.g. Court 1" data-in="court" data-g="${g}" data-i="${i}" list="court-list" autocomplete="off" aria-label="Court ${i + 1}" value="${esc(c.name)}" ${c.locked ? 'readonly' : ''}>${i && !c.locked ? `<button type="button" class="ghost" data-act="xrm" data-g="${g}" data-i="${i}" aria-label="Remove court ${i + 1}">✕</button>` : ''}</div>
+    <div class="seg ctypes" role="group" aria-label="Court type">${courtTypes().map(t => `<button type="button" class="${c.type === t ? 'on' : ''}" aria-pressed="${c.type === t}" data-act="ctype" data-g="${g}" data-i="${i}" data-v="${esc(t)}" ${c.locked ? 'disabled' : ''}>${esc(t)}</button>`).join('')}</div>${c.locked ? '<p class="hint locked">Booked on Playo</p>' : ''}</div>`;
+  return list.map(one).join('') + `<datalist id="court-list">${courtOptions(s.venue)}</datalist>
+    ${list.length < MAX_COURTS ? `<button type="button" class="ghost act addcourt" data-act="xadd" data-g="${g}">+ Add another court</button>` : ''}`;
+}
 
 // Card heading and the line under it, with or without a title.
 function sessionHeading(g) {
@@ -60,7 +70,7 @@ function sessionHeading(g) {
     today: start.toDateString() === new Date().toDateString(), time,
     name: title || venue || 'Badminton',
     place: title && venue && !title.toLowerCase().includes(venue.toLowerCase()) ? venue : '',
-    court: g.court ? g.court + (g.court_type ? ` (${g.court_type})` : '') : '',
+    court: (g.courts || []).map(courtLabel).join(', '),
     when: `${day} · ${time}`
   };
 }

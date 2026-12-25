@@ -10,6 +10,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const ERRORS = {
   unauthenticated: 'You have been logged out. Please log in again.',
   forbidden: 'You are not allowed to do that.',
+  playo_unread: 'Read the game from Playo again, then retry.',
+  playo_not_in_game: 'Only someone in the Playo game can import or link it.',
+  venue_locked: "The venue comes from Playo and can't be changed.",
+  court_locked: "A court booked on Playo can't be removed.",
   last_organiser: 'A session needs at least one organiser. Add a co-organiser first.',
   not_found: 'Not found.',
   username_taken: 'That username is already taken.',
@@ -24,6 +28,9 @@ const ERRORS = {
   invalid_input: 'Invalid input.'
 };
 const INPUT_FIELDS = {
+  courts: 'A session can have at most 20 courts.',
+  game: "That doesn't match this session's Playo game.",
+  game_taken: 'That Playo game is already linked to another session.',
   court_which: 'There is more than one court with that name here. Choose Wooden or Synthetic.',
   username: 'Username must be 3–24 characters: letters, numbers, . _ -',
   display_name: 'Name must be 1–40 characters.',

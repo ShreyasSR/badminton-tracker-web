@@ -33,15 +33,20 @@ export function parseGame(html, now = Date.now()) {
   if (end <= now) return { code: "past" };
 
   const people = new Map();
-  for (const p of [d.host, d.cohost, ...(d.joinedPlayers || [])]) {
+  for (const [p, host] of [[d.host, true], [d.cohost, true], ...(d.joinedPlayers || []).map((p) => [p, false])]) {
     const name = text(String(p?.name || "").normalize("NFKC"), 60);
-    if (p?.id && name && !people.has(p.id)) people.set(p.id, { id: String(p.id), name, guests: Math.max(0, (Number(p.count) || 1) - 1) });
+    if (p?.id && name && !people.has(p.id)) people.set(p.id, { id: String(p.id), name, host, guests: Math.max(0, (Number(p.count) || 1) - 1) });
   }
   // venue names are cut short except in the list of venues nearby
   const full = (props.venueList || []).find((v) => v.id === d.venueId)?.name || d.venueName;
   const venue = text(String(full || "").replace(/\s*\(.*$/, ""), 40);
-  const court = a.courts?.[0];
-  const courtName = text(a.courtInfo || court?.courtName, 30);
+  // a booking can hold several courts; "Standard Wooden Court 2" is Court 2, wooden
+  const booked = (a.courts || []).slice(0, 20);
+  const courts = (booked.length ? booked : a.courtInfo ? [{}] : []).map((c) => {
+    const listed = text(c.courtName, 60);
+    const name = text(booked.length < 2 && a.courtInfo ? a.courtInfo : /court\s*[\w-]+$/i.exec(listed)?.[0] || listed, 30);
+    return { id: String(c.courtId || ""), name, type: /wooden|synthetic/i.exec(listed)?.[0] || null };
+  }).filter((c) => c.name);
   const lat = Number(d.lat), lng = Number(d.lng);
   return {
     game: {
@@ -49,7 +54,7 @@ export function parseGame(html, now = Date.now()) {
       starts_at: new Date(start).toISOString(),
       ends_at: new Date(end).toISOString(),
       venue: { id: String(d.venueId || ""), name: venue, location: lat && lng ? `${lat},${lng}` : null },
-      court: courtName ? { id: String(court?.courtId || ""), name: courtName, type: /wooden|synthetic/i.exec(court?.courtName || "")?.[0] || null } : null,
+      courts,
       players: [...people.values()],
     },
   };

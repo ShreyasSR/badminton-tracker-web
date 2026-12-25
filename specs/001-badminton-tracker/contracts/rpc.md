@@ -118,3 +118,10 @@ Venues (2026-12-23): `create_session` and `update_session` take `p_venue` (name;
 - Function `playo-import`: POST `{token, url}` or `{token, session_id}` → `{ok, game}` or `{ok: false, code, message}`.
 - `set_session_organiser(p_token, p_session_id, p_user_id, p_organiser)` → session. Errors: `forbidden`, `invalid_input` (not a player), `last_organiser`. Rules: FR-161, FR-162.
 - `answer_link(p_token, p_app, p_accept)` → own user (with `playo: {id, confirmed}` or null). `unlink_user_link(p_token, p_user_id, p_app)` (super admin) → user. `playo_resolve` players also carry `unconfirmed` and `rejected_by`.
+
+## Courts and Playo linking (FR-171–FR-174)
+- `create_session`, `update_session`, `find_overlaps` accept `p_courts: [{name, type}]` (up to 20). `p_court`/`p_court_type` remain as the one-court form. The snapshot has `courts: [{name, type, locked}]`.
+- Errors: `venue_locked`, `court_locked`; `invalid_input` with detail `courts`, `court_which`, `game`, `game_taken`.
+- `playo_resolve(p_token, p_game, p_session_id)` also works for an unlinked session and returns `linked`, `venue_differs`, `session_venue`, the session's times and `members`.
+- `save_playo` links the game to the session and locks its courts.
+- `playo_record(p_token, p_game)`: service role only, called by the import function. `save_playo(..., p_take)` uses that record; errors `playo_unread`, `playo_not_in_game`. `playo_resolve` also returns `me` and `can_take`.

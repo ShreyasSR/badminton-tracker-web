@@ -161,3 +161,11 @@ UI diffs `snapshot[v]` against `snapshot[v-1]` for a readable summary and uses `
 `session_organisers(session_id → sessions cascade, user_id → users cascade, added_by → users null, created_at)`, primary key `(session_id, user_id)`, RLS-locked. A trigger adds the creator on insert; another removes a non-creator who leaves `session_players`. The `own` scope of `role_permissions` means "has a row here".
 
 Courts are unique on `(venue_id, lower(name), court_type_id)`, nulls not distinct (FR-170).
+
+## session_courts
+`session_courts(session_id → sessions cascade, court_id → courts cascade, position smallint, locked bool)`, primary key `(session_id, court_id)`, RLS-locked. Replaces `sessions.court_id`. `locked` marks courts that came from a linked game (FR-172).
+
+Courts are unique on `(venue_id, app_court_key(name), court_type_id)` (FR-175).
+
+## playo_reads
+`playo_reads(user_id, game_id, game jsonb, read_at)`, written only by `playo_record` (service role), RLS-locked (FR-178).

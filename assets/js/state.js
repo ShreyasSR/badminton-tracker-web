@@ -14,7 +14,7 @@ const ui = {};
 const G = id => ui[id] || (ui[id] = {
   mode: null, err: '', sel: {}, sa: '', sb: '', editMatch: null, title: '', pick: {}, q: '',
   hist: null, ver: null, mfilter: null, f: null, fo: false, fp: 'p', fq: '', sched: false, start: '', nu: null,
-  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, venue: '', vnew: '', court: '', ctype: '', vtouched: false, dur: 120, manage: false, undo: null, kind: '2v2', win: null, more: false, chips: false, saved: null, vnote: null, vuse: '', rn: false, rtitle: '', rerr: ''
+  mstatus: 'completed', auto: false, attOpen: true, attEdit: null, keep: [], end: '', endTouched: false, endOrig: '', past: false, venue: '', vnew: '', courts: null, lockV: false, vtouched: false, dur: 120, manage: false, undo: null, kind: '2v2', win: null, more: false, chips: false, saved: null, vnote: null, vuse: '', rn: false, rtitle: '', rerr: ''
 });
 
 const byName = (p, q) => p.localeCompare(q, undefined, {sensitivity: 'base'});

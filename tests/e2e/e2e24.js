@@ -100,16 +100,19 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   ok('only Playo addresses are accepted');
   const soon = new Date(Math.ceil((Date.now() + 26 * 36e5) / 36e5) * 36e5), end = new Date(+soon + 2 * 36e5);
   const person = (n, id) => ({id, name: n, count: 1});
+  let gameId = 'aaaa-game-1';
   let joined = [person('Uno Playo', '3333-c'), person('Brand New', '4444-d')], extra = {};
   const page = () => `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({props: {pageProps: {venueList: [{id: 'bbbb-1', name: 'zz Playo Arena (Long Name)'}], activityDetailInfo: {
-    activityDetails: {id: 'aaaa-game-1', venueId: 'bbbb-1', venueName: 'zz Playo Ar', startTimeUtc: soon.toISOString(), endTimeUtc: end.toISOString(), lat: 12.5, lng: 77.5, cancelled: false,
+    activityDetails: {id: gameId, venueId: 'bbbb-1', venueName: 'zz Playo Ar', startTimeUtc: soon.toISOString(), endTimeUtc: end.toISOString(), lat: 12.5, lng: 77.5, cancelled: false,
       host: person('Host Playo', '1111-a'), cohost: person('Co Playo', '2222-b'), joinedPlayers: joined, invitedPlayers: [person('Only Invited', '9999-z')]},
     activityInfo: {sportName: 'Badminton', courtInfo: 'Court 6', courts: [{courtId: 77, courtName: 'Standard Wooden Court 6'}], ...extra}}}}})}</script></html>`;
   const p = parseGame(page()).game;
-  assert(p.venue.name === 'zz Playo Arena' && p.court.name === 'Court 6' && p.court.type === 'Wooden' && p.players.length === 4 && p.starts_at === soon.toISOString(), 'parsed: ' + JSON.stringify(p));
+  assert(p.venue.name === 'zz Playo Arena' && p.courts.length === 1 && p.courts[0].name === 'Court 6' && p.courts[0].type === 'Wooden' && p.players.length === 4 && p.starts_at === soon.toISOString(), 'parsed: ' + JSON.stringify(p));
   assert(!JSON.stringify(p).includes('Invited'), 'invited people are ignored');
   extra = {cancelled: true}; assert(parseGame(page()).code === 'cancelled', 'cancelled'); extra = {sportName: 'Cricket'}; assert(parseGame(page()).code === 'not_badminton', 'sport'); extra = {};
   assert(parseGame(page(), +end + 1).code === 'past' && parseGame('<html></html>').code === 'unreadable', 'past / unreadable');
+  extra = {courtInfo: 'Court 1, Court 2', courts: [{courtId: 1, courtName: 'Standard Wooden Court 1'}, {courtId: 2, courtName: 'Premium Synthetic Court 2'}]};
+  assert(parseGame(page()).game.courts.map(c => c.name + '/' + c.type).join() === 'Court 1/Wooden,Court 2/Synthetic', 'two courts'); extra = {};
   ok('the page is read: venue, court and type, times, host, co-host and joined; cancelled, past and other sports are refused');
 
   const w = await load(); await until(w, () => txt(w).length > 0, 'render');
@@ -118,6 +121,8 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
     const body = JSON.parse(o.body), sid = body.session_id || null;
     let out; try {
       win.__a = [parseGame(page()).game, sid];
+      // what the import function does with the service key (test workers only serve anonymous requests)
+      sql(`do $r$ begin perform public.playo_record('${body.token}', '${JSON.stringify(win.__a[0]).replace(/'/g, "''")}'::jsonb); end $r$`);
       out = {ok: true, game: await win.eval("rpc('playo_resolve', {p_game: __a[0], p_session_id: __a[1]})")};
     } catch (e) { out = {ok: false, message: e.message}; }
     return {ok: out.ok, json: async () => out};
@@ -145,9 +150,13 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   assert(!q('[data-act=pnew]'), 'players cannot create accounts');
   const on = () => qa('.ctypes .on').map(b => b.textContent).join();
   assert(on() === 'Wooden', 'type selected from Playo: ' + on());
-  tap('.ctypes [data-v=Synthetic]'); assert(on() === 'Synthetic', 'changed');
-  tap('.ctypes [data-v=Synthetic]'); assert(on() === '', 'cleared');
-  setv(w, q('[data-in=court]'), 'Court 6 (Wooden)'); assert(q('[data-in=court]').value === 'Court 6' && on() === 'Wooden', 'a suggestion sets name and type');
+  assert(!q('[data-in=venue]').readOnly && q('[data-in=court]').readOnly && qa('.ctypes button').every(b => b.disabled) && !q('[data-act=xrm]'), 'a new venue can still be matched; the booked court is fixed');
+  tap('[data-act=xadd]'); assert(qa('[data-in=court]').length === 2 && !qa('[data-in=court]')[1].readOnly, 'another court');
+  setv(w, qa('[data-in=court]')[1], 'Court 7'); tap('.ctypes [data-i="1"][data-v=Synthetic]'); assert(on() === 'Wooden,Synthetic', 'its own type: ' + on());
+  tap('[data-act=xrm]'); assert(qa('[data-in=court]').length === 1, 'removed again');
+  tap('[data-act=pclear]'); assert(!q('[data-in=court]').readOnly && !q('[data-in=venue]').value && !qa('.prow').length, 'cleared');
+  setv(w, q('[data-in=purl]'), 'https://go.playo.app/PLAYOO/test'); tap('[data-act=pimport]'); await until(w, () => qa('.prow').length === 4, 'imported again');
+  assert(/only someone in the game|Choose yourself/i.test(txt(w, q('.page'))) || qa('.prow .mute').length, 'told to say who they are');
   const pick = (name, user) => { const sel = qa('.prow').find(r => r.textContent.startsWith(name)).querySelector('select'); change(q(`select[data-pl="${sel.dataset.pl}"]`), [...sel.options].find(o => o.textContent.includes('(@' + user + ')')).value); };
   pick('Host Playo', 'zz_ui_p1'); pick('Uno Playo', 'zz_ui_p2'); pick('Co Playo', 'zz_ui_p3');
   tap('[data-act=create]'); await until(w, () => q('.card.detail'), 'created');
@@ -185,11 +194,48 @@ const cardBy = (w, t) => enter(w, c => c.querySelector('h3 .ttl-t') && c.querySe
   assert(opened, 'the imported session is marked');
   await until(wa, () => qx('[data-act=manage]'), 'detail'); click(wa, qx('[data-act=manage]')); click(wa, qx('[data-act=prefresh]'));
   await until(wa, () => qx('[data-act=papply]'), 'diff');
-  assert(/will be removed: ZZ Two/.test(txt(wa, qx('.card'))) && qx('[data-act=pnew]'), 'diff and New account for admins: ' + txt(wa, qx('.card')));
+  const drop = () => [...da.querySelectorAll('#view [data-drop]')].find(x => x.closest('label').textContent.includes('ZZ Two'));
+  assert(drop() && drop().checked && /left on Playo/.test(txt(wa, qx('.card'))) && qx('[data-act=pnew]'), 'diff and New account for admins: ' + txt(wa, qx('.card')));
   click(wa, qx('[data-act=pnew]')); await until(wa, () => qx('.pinvite'), 'account made');
   assert(/Temporary passcode: \d{6}/.test(qx('.pinvite').value), 'invite'); ok('refresh lists who left and who joined; an admin creates the new account and gets the invite');
   click(wa, qx('[data-act=papply]')); await until(wa, () => !qx('[data-act=papply]'), 'applied');
   const names = await wa.eval('sessionById(openId).players.map(x => x.name).sort().join()');
   assert(/Brand New/.test(names) && !/ZZ Two/.test(names), 'players: ' + names); ok('applied: ' + names);
+
+  // link a game to a session made by hand
+  click(wa, da.querySelector('#nav button.on')); await until(wa, () => !qx('.card.detail'), 'list');
+  joined = [person('Brand New', '4444-d')];
+  const id = await wa.eval(`(async () => { const u = n => players.find(x => x.username === n).id; const r = await rpc('create_session', {p_title: 'zz link me', p_player_ids: [u('zz_ui_p1'), u('zz_ui_p4')], p_starts_at: '${soon.toISOString()}', p_ends_at: '${end.toISOString()}', p_venue: 'zz Playo Arena', p_courts: [{name: 'Court 8'}]}); await refresh({changed: true}); render(); return r.session.id; })()`);
+  click(wa, da.querySelector(`#view .card.sum[data-card="${id}"] .session-head`));
+  await until(wa, () => qx('[data-act=manage]'), 'manual session'); click(wa, qx('[data-act=manage]'));
+  assert(/Link a Playo game/.test(qx('[data-act=prefresh]').textContent), 'link row'); click(wa, qx('[data-act=prefresh]'));
+  await until(wa, () => qx('[data-act=plinkgo]'), 'ask'); setv(wa, qx('[data-in=purl]'), 'https://go.playo.app/PLAYOO/test'); click(wa, qx('[data-act=plinkgo]'));
+  await until(wa, () => qx('.err') && /already linked/.test(txt(wa, qx('.card'))), 'taken');
+  assert(!qx('[data-act=papply]'), 'cannot apply a taken game'); ok('a game already linked elsewhere is refused');
+  gameId = 'aaaa-game-2'; click(wa, qx('[data-act=plinkgo]')); await until(wa, () => qx('[data-act=papply]'), 'link diff');
+  assert([...da.querySelectorAll('#view [data-drop]')].every(x => !x.checked), 'nobody is removed unless ticked');
+  assert(/Courts to add: Court 6/.test(txt(wa, qx('.card'))), 'courts: ' + txt(wa, qx('.card')));
+  click(wa, qx('[data-act=papply]')); await until(wa, () => !qx('[data-act=papply]'), 'linked');
+  const after = await wa.eval(`(() => { const p = sessionById('${id}'); return [p.session.playo, p.session.courts.map(c => c.name + ':' + c.locked).join(), p.players.map(x => x.name).sort().join()].join('|'); })()`);
+  assert(after.startsWith('true|Court 8:false,Court 6:true|') && /Brand New/.test(after), 'linked: ' + after);
+  ok('linking adds the ticked people and the booked court: ' + after);
+  click(wa, qx('[data-act=manage]')); click(wa, qx('[data-act=edit]')); await until(wa, () => qx('[data-in=court]'), 'edit');
+  const boxes = [...da.querySelectorAll('#view [data-in=court]')];
+  assert(qx('[data-in=venue]').readOnly && boxes.map(x => x.value + ':' + x.readOnly).join() === 'Court 8:false,Court 6:true', 'venue and booked court fixed: ' + boxes.map(x => x.value + ':' + x.readOnly).join());
+  ok('editing a linked session: the venue and booked court are fixed, other courts can change');
+
+  // the co-host takes the game from a session not run by a host
+  const wc = await load(); await until(wc, () => txt(wc).length > 0, 'wc'); stub(wc); await login(wc, 'zz_ui_p3');
+  const dc = wc.document, qc = s => dc.querySelector('#view ' + s);
+  joined = [person('Brand New', '4444-d')];
+  click(wc, btnStarts(wc, 'New session')); await until(wc, () => qc('[data-in=purl]'), 'form'); await sleep(700);
+  setv(wc, qc('[data-in=purl]'), 'https://go.playo.app/PLAYOO/test'); click(wc, qc('[data-act=pimport]'));
+  await until(wc, () => qc('[data-act=ptake]'), 'offer to move'); click(wc, qc('[data-act=ptake]'));
+  assert(qc('[data-in=venue]').value === 'zz Playo Arena' && qc('[data-in=venue]').readOnly, 'form filled');
+  click(wc, qc('[data-act=create]')); await until(wc, () => qc('.dups') || qc('.card.detail'), 'create');
+  if (qc('.dups')) click(wc, qc('[data-act=create]'));
+  await until(wc, () => qc('.card.detail'), 'created by the co-host');
+  const moved = await wc.eval('sessionById(openId).session.playo'), old = await wa.eval(`(async () => (await rpc('get_session', {p_session_id: '${id}'})).session.playo)()`);
+  assert(moved === true && !old, 'moved: ' + moved + ' ' + old); ok('the co-host moves the game to their own session');
   process.exit(0);
 })().catch(e => { console.log('FAILED:', e.message, ((e.stack||'').match(/e2e[0-9]+\.js:[0-9]+/g)||[]).join(' ')); process.exit(1); });
