@@ -566,6 +566,19 @@ begin
   assert (select (e->>'played')::int = 3 and (e->>'won')::int = 2 from jsonb_array_elements(r->'opponents') e where e->>'name' = 'P5'), 'opponent record: ' || (r->'opponents')::text;
   assert (public.my_stats(t_b)->'formats'->'all'->>'played')::int = 0 and public.my_stats(t_b)->'formats'->'all'->'form' = '[]'::jsonb, 'no matches: zeros';
   assert pg_temp.fails(format('select public.my_stats(%L)', 'bogus-bogus-bogus-bogus'), 'unauthenticated'), 'needs a session';
+  assert (public.my_matches(t_1)->>'total')::int = 4 and jsonb_array_length(public.my_matches(t_1)->'matches') = 4
+     and jsonb_array_length(public.my_matches(t_1, p_offset => 3)->'matches') = 1 and public.my_matches(t_1, p_offset => 4)->'matches' = '[]'::jsonb, 'matches in pages';
+  assert (public.my_matches(t_1, '1v1')->>'total')::int = 1 and (public.my_matches(t_1, p_from => now() + interval '1 day')->>'total')::int = 0, 'by format and date';
+  r := public.my_matches(t_1);
+  assert (public.my_matches(t_1, p_result => 'W')->>'total')::int = 2 and (public.my_matches(t_1, p_result => 'D')->>'total')::int = 1, 'by result';
+  assert jsonb_array_length(r->'partners') = 2 and (public.my_matches(t_1, p_partner => r->'partners'->0->>'k')->>'total')::int >= 1
+     and jsonb_array_length(public.my_matches(t_1, p_partner => 'nobody')->'partners') = 2, 'by partner: ' || (r->'partners')::text;
+  assert (public.my_matches(t_1, p_venue => gen_random_uuid())->>'total')::int = 0, 'by venue';
+  r := public.my_stats(t_1)->'formats'->'all';
+  r := public.my_stats(t_1, now() + interval '1 day', null)->'formats'->'all';
+  assert (r->>'played')::int = 0 and jsonb_array_length(r->'trend') = 1, 'outside the dates, the chart stays: ' || r::text;
+  assert (public.my_stats(t_1, now() - interval '1 day', now() + interval '1 day')->'formats'->'all'->>'played')::int = 4, 'inside the dates';
+  r := public.my_stats(t_1)->'formats'->'all';
 
   g := public.add_match(t_a, gid, array[p1,p3]::uuid[], array[p4]::uuid[], 21, 5, (public.get_session(gid, t_a)->'session'->>'version')::int, 'completed');
   r := public.my_stats(t_1)->'formats';
@@ -573,6 +586,9 @@ begin
   assert (public.my_stats(t_5)->'formats'->'1v2') is not null and (select count(*) from jsonb_object_keys(public.my_stats(t_1)->'formats')) = 5, 'five formats';
   assert r->'1v1'->'partners' = '[]'::jsonb and (r->'2v1'->>'won')::int = 1, '1v1 has no partners';
   assert (public.my_stats(t_b)->'formats'->'2v2'->>'played')::int = 0, 'empty format';
+  assert (select (public.app_my_stats(u.id, '1v2')->>'played')::int = 1 from public.users u
+            join public.match_players mp on mp.user_id = u.id join public.matches m on m.id = mp.match_id
+           where m.session_id = gid and m.score_a = 21 and m.score_b = 5 and mp.team = 'B'), 'alone against a pair is 1v2';
   -- top 10 of each ordering, each player once
   insert into public.users (username, display_name, passcode_hash, role)
   select 'zz_st_' || i, 'Opp ' || lpad(i::text, 2, '0'), 'x', 'player' from generate_series(1, 25) i;
@@ -628,7 +644,7 @@ begin
      and exists (select 1 from public.match_players mp where mp.match_id = m.id and mp.display_name = 'P5');
   r := public.my_stats(t_1)->'formats'->'all';
   assert r->'best_partner'->>'name' = 'P5' and (r->'best_partner'->>'played')::int >= 3, 'best partner comes from everyone: ' || coalesce(r->>'best_partner', 'null');
-  assert not has_function_privilege('anon', 'public.app_my_stats(uuid, text)', 'execute'), 'helper is not callable';
+  assert not has_function_privilege('anon', 'public.app_my_stats(uuid,text,timestamptz,timestamptz)', 'execute'), 'helper is not callable';
 
   -- restore a deleted match, and recent players ------------------------------------------------
   delete from public.sessions;

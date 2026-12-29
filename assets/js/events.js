@@ -134,6 +134,12 @@ $('view').addEventListener('click', async e => {
     busy = false; render(); return;
   }
   if (act === 'sfmt') { statsFmt = b.dataset.f; if (statsFmt !== '2v1' && statsFmt !== '1v2') statsFmtMore = false; render(); return; }
+  if (act === 'sday') { const d = b.dataset.d; await setRange(...(statsRange.from === d && statsRange.to === d ? ['', ''] : [d, d])); return; }
+  if (act === 'spo') { partnersOpen = !partnersOpen; render(); return; }
+  if (act === 'mfclear') { Object.keys(matchFilters).forEach(k => { matchFilters[k] = null; }); render(); return; }
+  if (act === 'mmore') { await loadMatches(); return; }
+  if (act === 'sall') { rangeOpen = false; await setRange('', ''); return; }
+  if (act === 'srange') { rangeOpen = !rangeOpen; render(); return; }
   if (act === 'smore') { statsMore[b.dataset.t] = !statsMore[b.dataset.t]; render(); return; }
   if (act === 'ssort') {
     const sort = statsSort[b.dataset.t], col = b.dataset.c;

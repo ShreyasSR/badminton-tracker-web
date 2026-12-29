@@ -761,3 +761,30 @@ body.on-new main > h1{display:none}
 .hint.locked{margin:6px 2px 0}
 .hint.warn{color:var(--b)}
 .check.pick{min-height:40px}
+
+/* ---------- Stats by date ---------- */
+.shd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0 8px}
+.shd h3{margin:0;min-width:0}
+.shd button{flex:none;white-space:nowrap}
+.daterange{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.daterange label{min-width:0;font-size:12px;color:var(--mute)}
+.daterange input{width:100%;min-width:0;margin-top:4px}
+.trend{height:82px}
+.trend button{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;padding:0;border:0;border-radius:0;background:none;min-height:0}
+.trend button.on i{background:var(--green)}
+.trend button.on b{color:var(--ink)}
+.trend.picked button:not(.on){opacity:.45}
+.statcard .section{margin-top:16px}
+.statcard .section .callouts{margin-top:0}
+.mday{padding:10px 12px 2px;border-top:1px solid var(--bd)}
+.mday:first-child{border-top:0}
+.statcard .m.m2 .side2 .ts{min-width:40px}
+.mmore{display:flex;justify-content:center;padding:6px}
+.section.tog .sec-head{padding:0}
+.section.tog .sec-head h2{flex:1}
+.section.tog .extra{display:none}
+button.sectog{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:6px 12px;border:0;border-radius:0;background:none;color:inherit;font:inherit;text-transform:none;letter-spacing:normal;text-align:left;cursor:pointer}
+button.sectog i{font-style:normal;color:var(--mute)}
+.mfilters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 12px}
+.mfilters select{width:100%;min-width:0;text-overflow:ellipsis}
+.mfilters select.on{border-color:var(--green)}

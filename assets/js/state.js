@@ -7,6 +7,8 @@ let mineAt = 0, statsAt = 0, mineMore = false, mineWanted = PAGE, sigIds = '';
 let roleNames = ['player'];
 let att = {}, sigAtt = '';
 let myStats = null;
+// Stats for chosen dates ('yyyy-mm-dd'); empty means all time, the latest matches.
+let statsRange = {from: '', to: ''}, rangeStats = null, rangeOpen = false, rangeError = '';
 const REFRESH_MS = 60000;
 let focusR = null;
 let sigLive = '', sigMine = '', busy = false, armed = '', loginErr = '', loginUser = '', lastOk = null, focusQ = null;
@@ -79,7 +81,7 @@ const stale = at => !at || Date.now() - at > FRESH_MS;
 // A login that ended (expired, passcode reset, user removed) goes to the login screen, not "offline".
 function signedOut() {
   leaveSession(); setToken(null); me = null; tab = 'account'; loginErr = ERRORS.unauthenticated;
-  att = {}; mineList = []; sigMine = ''; myStats = null; mineMore = false; mineWanted = PAGE; invalidate(); render();
+  att = {}; mineList = []; sigMine = ''; myStats = null; statsRange = {from: '', to: ''}; rangeStats = null; matchPages = {}; Object.keys(matchFilters).forEach(k => { matchFilters[k] = null; }); matchOptions = {partners: [], venues: []}; mineMore = false; mineWanted = PAGE; invalidate(); render();
 }
 async function refresh(options) {
   try { return await fetchScreen(options); }
@@ -121,7 +123,8 @@ async function fetchScreen({changed = false, force = false, att: withAtt = true}
   }
   if (me && tab === 'stats' && (force || stale(statsAt))) {
     let t = null; try { t = await rpc('my_stats'); statsAt = Date.now(); } catch (e) { if (e.code === 'unauthenticated') throw e; }
-    if (JSON.stringify(t) !== JSON.stringify(myStats)) { myStats = t; dirty = true; }
+    if (force || JSON.stringify(t) !== JSON.stringify(myStats)) { myStats = t; matchPages = {}; dirty = true; }
+    if (statsRange.from && await loadRange()) dirty = true;
   }
   if (me && withAtt) {
     const open = openId && sessionById(openId);

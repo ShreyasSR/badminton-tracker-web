@@ -51,7 +51,7 @@ function cardResult(p, detail) {
   return winner + you + faces;
 }
 
-const TOP_ROWS = 10, SHOWN_ROWS = 5, MIN_MATCHES = 3;
+const TOP_ROWS = 10, SHOWN_ROWS = 3, MIN_MATCHES = 3;
 let statsFmt = 'all', statsFmtMore = false;
 const statsMore = {partners: false, opponents: false};
 const statsSort = {partners: {col: 'played', dir: -1}, opponents: {col: 'played', dir: -1}};
@@ -62,17 +62,136 @@ function topRows(list, {col, dir}) {
   return list.filter(x => x.played >= MIN_MATCHES).sort((x, y) => (val(x) - val(y)) * dir || y.played - x.played || y.won - x.won || text(x.name.toLowerCase(), y.name.toLowerCase()) || text(x.k, y.k)).slice(0, TOP_ROWS);
 }
 const rate = r => r.won / r.played;
+
+// ---------- dates ----------
+document.getElementById('view').addEventListener('change', e => {
+  const f = e.target.dataset && e.target.dataset.mf;
+  if (f) {
+    matchFilters[f] = e.target.value ? {v: e.target.value, label: e.target.options[e.target.selectedIndex].textContent} : null;
+    e.target.blur(); render(); return;
+  }
+  const k = e.target.dataset && e.target.dataset.sr;
+  if (k) setRange(k === 'from' ? e.target.value : statsRange.from, k === 'to' ? e.target.value : statsRange.to);
+});
+const dayKey = at => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dayDate = key => new Date(key + 'T00:00');
+const dayName = key => dayDate(key).toLocaleDateString([], {day: 'numeric', month: 'short'});
+const rangeName = () => statsRange.from === statsRange.to ? dayName(statsRange.from) : `${dayName(statsRange.from)} – ${dayName(statsRange.to)}`;
+async function loadRange() {
+  const {from, to} = statsRange, end = dayDate(to);
+  end.setDate(end.getDate() + 1);
+  const t = await rpc('my_stats', {p_from: dayDate(from).toISOString(), p_to: end.toISOString()});
+  if (statsRange.from !== from || statsRange.to !== to) return false;   // another choice was made meanwhile
+  const changed = JSON.stringify(t) !== JSON.stringify(rangeStats);
+  rangeStats = t;
+  return changed;
+}
+async function setRange(from, to) {
+  if (from && !to) to = from;
+  if (to && !from) from = to;
+  if (from > to) [from, to] = [to, from];
+  statsRange = {from, to}; rangeStats = null; rangeError = ''; render();
+  if (!from) return;
+  try { await loadRange(); } catch (e) { rangeError = e.message; }
+  render();
+}
+// One bar for each day played, the last 10 days.
+function dayChart(trend) {
+  const days = new Map();
+  trend.forEach(x => { const k = dayKey(x.at), d = days.get(k) || {k, played: 0, won: 0}; d.played += x.played; d.won += x.won; days.set(k, d); });
+  const list = [...days.values()].slice(-10);
+  if (!list.length) return '';
+  const picked = d => !!statsRange.from && d.k >= statsRange.from && d.k <= statsRange.to;
+  return `<div class="trend ${list.some(picked) ? 'picked' : ''}" role="group" aria-label="Win rate by day, oldest first">${list.map(d => `<button type="button" class="${picked(d) ? 'on' : ''}" aria-pressed="${picked(d)}" data-act="sday" data-d="${d.k}" aria-label="${dayName(d.k)}: ${d.won} of ${d.played} won" title="${dayName(d.k)}: ${d.won} of ${d.played} won"><b>${Math.round(100 * rate(d))}</b><i style="height:${Math.max(3, Math.round(56 * rate(d)))}px"></i></button>`).join('')}</div>
+    <div class="ends mute small"><span>${dayName(list[0].k)}</span><span>Win %, tap a day</span><span>${list.length > 1 ? dayName(list[list.length - 1].k) : ''}</span></div>`;
+}
+function statsHead() {
+  const r = statsRange;
+  const input = (k, label) => `<label>${label}<input type="date" data-sr="${k}" value="${r[k]}" max="${dayKey(Date.now())}"></label>`;
+  return `<div class="shd"><h3>${r.from ? `Stats for ${esc(rangeName())}` : 'Overall Stats'}</h3>
+      <button type="button" class="sec sm" data-act="srange" aria-expanded="${rangeOpen}">${r.from ? esc(rangeName()) : 'All dates'} ▾</button></div>
+    ${rangeOpen ? `<div class="daterange">${input('from', 'From')}${input('to', 'To')}</div>` : ''}
+    ${r.from ? '<button type="button" class="ghost act" data-act="sall">‹ Back to overall</button>' : ''}`;
+}
+// ---------- the matches behind the figures, newest first, ten at a time ----------
+let matchPages = {};
+// Filters inside Recent matches. Each is {v, label}, or null for any.
+const matchFilters = {partner: null, result: null, venue: null};
+let matchOptions = {partners: [], venues: []}, partnersOpen = true;
+const matchKey = () => [statsFmt, statsRange.from, statsRange.to, ...Object.values(matchFilters).map(f => f && f.v)].join('|');
+async function loadMatches() {
+  const key = matchKey(), page = matchPages[key] || (matchPages[key] = {list: [], total: null});
+  if (page.busy || (page.total !== null && page.list.length >= page.total)) return;
+  page.busy = true; page.error = '';
+  const args = {p_format: statsFmt, p_offset: page.list.length};
+  Object.entries(matchFilters).forEach(([k, f]) => { if (f) args['p_' + k] = f.v; });
+  if (statsRange.from) {
+    const end = dayDate(statsRange.to); end.setDate(end.getDate() + 1);
+    Object.assign(args, {p_from: dayDate(statsRange.from).toISOString(), p_to: end.toISOString()});
+  }
+  try {
+    const got = await rpc('my_matches', args);
+    page.total = got.matches.length ? got.total : page.list.length;
+    matchOptions = {partners: got.partners || [], venues: got.venues || []};
+    page.list.push(...got.matches.filter(m => !page.list.some(x => x.id === m.id)));
+  } catch (e) { page.error = e.message; }
+  page.busy = false;
+  if (tab === 'stats' && matchPages[key] === page) render();
+}
+let moreWatch = null;
+function watchMore() {
+  if (moreWatch) moreWatch.disconnect();
+  if (!window.IntersectionObserver) return;
+  const end = document.querySelector('[data-mmore]');
+  if (!end) return;
+  moreWatch = new IntersectionObserver(seen => { if (seen.some(x => x.isIntersecting)) loadMatches(); }, {rootMargin: '0px 0px 300px'});
+  moreWatch.observe(end);
+}
+function matchList() {
+  const page = matchPages[matchKey()];
+  setTimeout(() => { if (!matchPages[matchKey()]) loadMatches(); else watchMore(); }, 0);
+  const title = statsRange.from ? 'Matches' : 'Recent matches';
+  const select = (k, any, options) => {
+    const f = matchFilters[k];
+    // keep what was chosen listed, even when these dates have none of it
+    const all = !f || options.some(o => o[0] === f.v) ? options : [[f.v, f.label], ...options];
+    return `<select data-mf="${k}" class="${f ? 'on' : ''}" aria-label="Filter by ${k}"><option value="">${any}</option>${all.map(([v, label]) => `<option value="${esc(v)}" ${f && f.v === v ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>`;
+  };
+  const filtered = Object.values(matchFilters).some(Boolean);
+  const bar = `<div class="mfilters">${select('partner', 'Partner', matchOptions.partners.map(x => [x.k, x.name]))}${select('result', 'Result', [['W', 'Won'], ['L', 'Lost'], ['D', 'Draw']])}${select('venue', 'Venue', matchOptions.venues.map(x => [x.id, x.name]))}</div>
+    ${filtered ? '<button type="button" class="ghost act" data-act="mfclear">Clear filters</button>' : ''}`;
+  const note = text => section(title, {body: `${bar}<div class="sec-body"><p class="mute" style="margin:0">${text}</p></div>`});
+  if (!page || page.total === null) return note(page && page.error ? `Couldn't load matches. ${esc(page.error)} <button type="button" class="ghost act" data-act="mmore">Try again</button>` : 'Loading…');
+  if (!page.total) return note(filtered ? 'No matches with these filters.' : 'No matches.');
+  const names = a => a.map(esc).join(' &amp; ');
+  const side = (cls, label, score) => `<div class="side2 ${cls}"><span class="tn">${label}</span><span class="ts">${score}</span></div>`;
+  let session = '';
+  const rows = page.list.map(m => {
+    const head = m.session === session ? '' : `<div class="mday mute small">${esc(new Date(m.at).toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'}))}${m.venue ? ' · ' + esc(m.venue) : ''}</div>`;
+    session = m.session;
+    const you = ['You', ...m.mine.map(esc)].join(' &amp; '), them = names(m.theirs);
+    const draw = m.pf === m.pa, won = m.pf > m.pa;
+    const top = draw || won ? [you, m.pf] : [them, m.pa], bottom = draw || won ? [them, m.pa] : [you, m.pf];
+    return `${head}<div class="m m2">${draw ? '<span class="badge sched">Draw</span>' : `<span class="sr">${won ? 'Won' : 'Lost'} ${m.pf} – ${m.pa}</span>`}<div class="mgrid">${side(draw ? '' : 'win', top[0], top[1])}${side(draw ? '' : 'lose', bottom[0], bottom[1])}</div></div>`;
+  }).join('');
+  const more = page.list.length < page.total ? `<div class="mmore" data-mmore><button type="button" class="ghost act" data-act="mmore">${page.error ? 'Try again' : page.busy ? 'Loading…' : 'Show more'}</button></div>` : '';
+  return section(title, {count: page.total, body: `${bar}<div class="sec-body flush">${rows}${more}</div>`});
+}
 const ICON_STATS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M4 20h16v2H2V2h2v18zm3-9h3v7H7v-7zm5-5h3v12h-3V6zm5 8h3v4h-3v-4z"/></svg>';
 function renderStats() {
   const all = myStats && myStats.formats && myStats.formats.all;
   if (!me) return '';
   if (!all || !all.played) return `<div class="empty"><b>${all ? 'No stats yet' : 'Loading your stats…'}</b>${all ? 'Your record shows up after your first completed match.' : ''}</div>`;
-  const t = myStats.formats[statsFmt] || {played: 0};   // an older database may not send every format
+  const source = statsRange.from ? rangeStats : myStats;
+  const t = (source && source.formats[statsFmt]) || {played: 0};   // an older database may not send every format
+  const overall = myStats.formats[statsFmt] || {};
   const rare = statsFmtMore || statsFmt === '2v1' || statsFmt === '1v2';
   const fbtn = ([f, label]) => `<button type="button" class="${statsFmt === f ? 'on' : ''}" aria-pressed="${statsFmt === f}" data-act="sfmt" data-f="${f}">${label}</button>`;
   const filters = `<div class="seg fseg" role="group" aria-label="Match format">${[['all', 'All'], ['1v1', 'Singles'], ['2v2', 'Doubles']].map(fbtn).join('')}<button type="button" data-act="sfmore" aria-expanded="${rare}">More</button></div>${rare ? `<div class="seg fseg" role="group" aria-label="Other formats">${[['2v1', '2v1'], ['1v2', '1v2']].map(fbtn).join('')}</div>` : ''}`;
-  const wrap = inner => `<div class="page statcard">${filters}${inner}</div>`;
-  if (!t.played) return wrap(`<p class="mute">No completed ${statsFmt === '1v1' ? 'singles' : statsFmt === '2v2' ? 'doubles' : statsFmt === 'all' ? '' : statsFmt} matches yet.</p>`);
+  const wrap = inner => `<div class="page statcard">${filters}${statsHead()}${dayChart(overall.trend || [])}${inner}</div>`;
+  const kind = statsFmt === '1v1' ? 'singles ' : statsFmt === '2v2' ? 'doubles ' : statsFmt === 'all' ? '' : statsFmt + ' ';
+  if (!source) return wrap(rangeError ? `<p class="err" role="alert">Couldn't load these dates. ${esc(rangeError)}</p>` : '<p class="mute">Loading…</p>');
+  if (!t.played) return wrap(`<p class="mute">No completed ${kind}matches ${statsRange.from ? 'on these dates' : 'yet'}.</p>`);
   const pct = r => Math.round(100 * rate(r)) + '%';
   const best = t.best_partner, tough = t.toughest_opponent;
   const tile = (value, label) => `<div class="tile"><b>${value}</b><span>${label}</span></div>`;
@@ -89,17 +208,12 @@ function renderStats() {
   const hard = tough && tough.won * 2 <= tough.played;
   const cards = (best ? callout('Best partner', best) : alone ? '' : '<div class="callout"><span>Best partner</span><span>Play 3 matches with the same partner to see this.</span></div>') + (hard ? callout('Toughest opponent', tough) : '');
   const callouts = cards ? `<div class="callouts">${cards}</div>` : '';
-  const trend = t.trend || [];
-  const day = at => new Date(at).toLocaleDateString([], {day: 'numeric', month: 'short'});
-  const chart = trend.length < 5 ? ''
-    : `<h3 class="stat-h">Win rate by session</h3><div class="trend" role="img" aria-label="Win rate by session, oldest first: ${trend.map(x => `${day(x.at)} ${pct(x)}`).join(', ')}">${trend.map(x => `<span title="${day(x.at)}: ${x.won} of ${x.played} won"><b>${Math.round(100 * rate(x))}</b><i style="height:${Math.max(3, Math.round(56 * rate(x)))}px"></i></span>`).join('')}</div><div class="ends mute small"><span>${day(trend[0].at)}</span><span>${day(trend[trend.length - 1].at)}</span></div>`;
   const body = `
     <div class="tiles">${tile(pct(t), 'win rate')}${tile(record(t.won, t.lost, 0), t.drawn ? `${t.drawn} drawn` : 'won – lost')}${tile(signed(t.points_for - t.points_against), 'point difference')}</div>
     <div class="form" aria-label="Last results, oldest to newest"><span class="mute small">Oldest</span>${[...t.form].reverse().map(r => `<i class="${r}">${r}</i>`).join('')}<span class="mute small">Newest</span></div>
     <p class="mute small" style="margin:6px 0 0">${t.streak && t.streak.result === 'W' && t.streak.count > 1 && t.streak.count === t.best_win_streak ? `<b>${t.streak.count}-win streak</b>, your best yet` : `Current streak: <b>${streak}</b> · Best winning streak: <b>${t.best_win_streak}</b>`} · ${t.played} matches in ${t.sessions} session${t.sessions === 1 ? '' : 's'}</p>
-    ${chart}
-    ${callouts}
-    <p class="mute small fine">Only players from ${MIN_MATCHES} or more matches are listed.</p>
-    ${table('partners', 'Partners', t.partners)}${table('opponents', 'Opponents', t.opponents)}`;
+    ${section(`<button type="button" class="sectog" data-act="spo" aria-expanded="${partnersOpen}">Partners &amp; opponents <i>${partnersOpen ? '▴' : '▾'}</i></button>`, {cls: 'tog', body: !partnersOpen ? '' : `<div class="sec-body">${callouts}<p class="mute small fine">Only players from ${MIN_MATCHES} or more matches are listed.</p>
+    ${table('partners', 'Partners', t.partners)}${table('opponents', 'Opponents', t.opponents)}</div>`})}
+    ${matchList()}`;
   return wrap(body);
 }

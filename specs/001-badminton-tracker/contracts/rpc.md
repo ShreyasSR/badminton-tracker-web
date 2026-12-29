@@ -125,3 +125,6 @@ Venues (2026-12-23): `create_session` and `update_session` take `p_venue` (name;
 - `playo_resolve(p_token, p_game, p_session_id)` also works for an unlinked session and returns `linked`, `venue_differs`, `session_venue`, the session's times and `members`.
 - `save_playo` links the game to the session and locks its courts.
 - `playo_record(p_token, p_game)`: service role only, called by the import function. `save_playo(..., p_take)` uses that record; errors `playo_unread`, `playo_not_in_game`. `playo_resolve` also returns `me` and `can_take`.
+
+## Stats by date
+`my_stats(p_token, p_from, p_to)`: optional dates filter by session start (`p_to` exclusive). `my_matches(p_token, p_format, p_from, p_to, p_offset, p_partner, p_result, p_venue)` returns `{total, partners, venues, matches}`, 10 at a time, newest first. `trend` always covers all dates.

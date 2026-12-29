@@ -319,6 +319,10 @@ Decisions: scheduled matches stay (segment label **Schedule**); any score 0 to 3
 - **FR-176**: Only someone in a Playo game can import or link it: their saved profile is in it, or they say which player they are (and are in the session). The super admin is exempt. A profile can't be proven to be theirs; a claimed one can't be claimed by anyone else.
 - **FR-177**: The host or co-host of a game can move it from a session that isn't organised by a host or co-host. The other session keeps its players, matches and courts, and records it in its history.
 - **FR-178**: The database links only games the import function itself read for that user in the last 2 hours; details sent by the app are ignored.
+- **FR-179**: Stats opens as "Overall Stats" with a bar per day played (the last 10 days, win %) at the top. Tapping a bar shows that day ("Stats for 26 Dec"): figures, partners, opponents and all its matches; tapping it again or "Back to overall" returns.
+- **FR-180**: A date button at the top right ("All dates") opens From and To; it shows the day or range in use, including one chosen by tapping a bar. The format filters apply to every view. Supersedes the trend of FR-120.
+- **FR-182**: Recent matches has Partner, Result (won, lost, draw) and Venue filters, combined with the format and dates; "Clear filters" resets them. Tapping the "Partners & opponents" heading hides or shows it. Its tables show 3 rows, 10 with "Show more" (supersedes the 5 of FR-092).
+- **FR-181**: "Recent matches" lists every match newest first, ten at a time, loading more on scroll, in the same rows as a session (winners on top), headed by date and venue. A chosen day or range lists its matches the same way. Partners, opponents and the best partner / toughest opponent cards sit in one "Partners & opponents" box above it.
 - **FR-069**: The terminology above is used in tables, columns, functions, permissions, error codes, the Edge Function, history actions and UI. Old names are not kept as aliases.
 
 ### Edge Cases
@@ -421,6 +425,7 @@ See `data-model.md`: `roles`, `permissions`, `role_permissions`, `users`, `login
 - None.
 
 ## Change Log
+- 2026-12-29: Stats by day or date range, with match list (FR-179–FR-181).
 - 2026-12-25: Court spellings merge; only people in a Playo game can link it, hosts can move it, and the server verifies the game (FR-175–FR-178).
 - 2026-12-25: Several courts per session; venue and courts fixed for Playo sessions; link a game to an existing session (FR-171–FR-174).
 - 2026-12-25: Courts are distinct by type, with a type choice on the session form (FR-169, FR-170).

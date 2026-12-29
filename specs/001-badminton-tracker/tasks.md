@@ -270,3 +270,8 @@ Legend: `[ ]` todo, `[x]` done, `[P]` can run in parallel. Update this file with
 - [x] T318 FR-171, FR-172, migration 49
 - [x] T319 FR-173, FR-174
 - [x] T320 FR-175–FR-178, migration 50
+
+## Phase 46: Stats by date
+- [x] T321 FR-179–FR-181, migration 51
+- [x] T322 Paged match list, Partners & opponents box, 1v2 filter restored (FR-106, FR-181), migration 52
+- [x] T323 FR-182, migration 53
